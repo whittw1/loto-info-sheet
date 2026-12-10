@@ -604,7 +604,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b181</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b182</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -1339,7 +1339,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 181;
+const APP_BUILD = 182;
 
 // ============================================================================
 // DATA
@@ -11812,7 +11812,8 @@ function attachQuickPicks(card, src, index) {
       // the old chip kept its check). Runs after the list's own onchange.
       // A pick folds the list again (build 176) — after the list's own change,
       // which may have drawn the card anew with the list still open.
-      sel.addEventListener('change', () => { qpOpenFields(src).delete(field); repaintQuickPicksOf(sel.id); });
+      // The change is the tech's answer (a chip or More…), so the list may fold (build 182).
+      sel.addEventListener('change', () => { qpOpenFields(src).delete(field); qpPickedFields(src).add(field); repaintQuickPicksOf(sel.id); });
     }
     // an already wrapped list (a card refreshed in place) is only drawn again
     paintQuickPickRow(row, field, src, history || (history = qpHistory(src)));
@@ -11875,6 +11876,35 @@ function qpOpenFields(src) {
   if (!set) { set = new Set(); _qpOpen.set(src, set); }
   return set;
 }
+// Only an answer the tech gave folds (build 182, wilkins 2026-12-09 after a day on 181:
+// "things like the device, if they weren't pre-selected, seemed to take more clicks to
+// get to than before"). An answer the app filled in — a template's row, a source's
+// defaults — stays open with its chip lit, so a wrong one is one tap again, as in
+// builds 154–175; a tap in the list (a chip, More…, or the lit chip to accept it)
+// answers it and folds it. Answered: the Energy Source (it names the row), a list the
+// tech tapped (_qpPicked), and every list of a row from a saved unit, a duplicated
+// unit or the unit restored at launch (_qpSettled). Kept per row, for this run of the
+// app only; nothing saved or exported changes.
+const _qpPicked = new WeakMap();
+const _qpSettled = new WeakSet();
+function qpPickedFields(src) {
+  let set = _qpPicked.get(src);
+  if (!set) { set = new Set(); _qpPicked.set(src, set); }
+  return set;
+}
+function qpAnswered(src, field) {
+  return field === 'energy' || _qpSettled.has(src) || qpPickedFields(src).has(field);
+}
+// The form's rows came from a saved unit or the restored work-in-progress: all answered
+function qpSettleAll(list) {
+  (list || []).forEach(s => { if (s && typeof s === 'object') _qpSettled.add(s); });
+}
+// A copy of a row (Duplicate, Split 1 out) is answered where its original was
+function qpInherit(from, to) {
+  if (!from || !to || typeof to !== 'object') return;
+  if (_qpSettled.has(from)) _qpSettled.add(to);
+  qpPickedFields(from).forEach(f => qpPickedFields(to).add(f));
+}
 function openQuickPickRow(index, field) {
   const src = sources[index];
   if (!src) return;
@@ -11889,6 +11919,7 @@ function closeQuickPickRow(index, field) {
   const src = sources[index];
   if (!src) return;
   qpOpenFields(src).delete(field);
+  qpPickedFields(src).add(field);   // the lit chip tapped: the tech accepts it (build 182)
   const card = srcCardOf(src);
   if (card) attachQuickPicks(card, src, index);
 }
@@ -11902,7 +11933,9 @@ function paintQuickPickRow(row, field, src, history) {
   row.querySelectorAll('.qp-pick, .qp-custom, .qp-fold, .qp-change').forEach(b => b.remove());
   const index = parseInt((/_(\d+)$/.exec(sel.id) || [])[1], 10);
   // (window.__qpKeepOpen: the test suite's chip tests of builds 154–175, which tap chips on answered rows)
-  const folded = !!cur && !qpOpenFields(src).has(field) && Number.isInteger(index) && !window.__qpKeepOpen;
+  // (window.__qpFoldAll: the fold tests of build 176, written before build 182 left the app's answers open)
+  const folded = !!cur && !qpOpenFields(src).has(field) && Number.isInteger(index) && !window.__qpKeepOpen
+    && (qpAnswered(src, field) || !!window.__qpFoldAll);
   row.classList.toggle('qp-folded', folded);
   if (folded) {
     const name = qpFieldName(row.closest('.form-group'));
@@ -12772,6 +12805,7 @@ function splitSource(index) {
 
   // New quantity-1 source, copied from the original but as its own photographable valve
   const newSrc = JSON.parse(JSON.stringify(src));
+  qpInherit(src, newSrc);   // answered where the original was (build 182)
   newSrc.quantity   = 1;
   newSrc.valveState = mixedState ? unitStates[qty - 1]
     : (pair || !takesState) ? (src.valveState || 'normal') : 'normally_closed';
@@ -13324,6 +13358,8 @@ function applyCopySource(entryIndex, sourceIndex) {
   for (const k of carry) {
     if (src[k] !== undefined) dest[k] = src[k];
   }
+  // the tech picked that saved row's answers: they fold (build 182)
+  ['device', 'location', 'verification'].forEach(f => qpPickedFields(dest).add(f));
   if (dest.valveState === 'mixed' && Array.isArray(dest.unitValveStates)) dest.unitValveStates = dest.unitValveStates.slice();
   else delete dest.unitValveStates;   // per-valve states only with a mixed state (build 146)
   // …and the pressure & temperature typed on it (build 166), or none: the copy is that
@@ -13379,6 +13415,7 @@ function closeCopySourceDialog() {
 function duplicateSource(index) {
   const src = sources[index];
   const newSrc = JSON.parse(JSON.stringify(src));
+  qpInherit(src, newSrc);   // answered where the original was (build 182)
   newSrc.auto = false;
   newSrc.collapsed = false;
   // A duplicated source is a DIFFERENT physical device: it must get its own
@@ -18462,6 +18499,7 @@ function editSaved(index) {
   rememberTemplateBefore();   // the unit's own template is what Cancel puts back (build 109 review)
   
   sources = JSON.parse(JSON.stringify(entry.sources));
+  qpSettleAll(sources);   // a saved unit's answers fold (build 182)
   photos = Object.assign({}, entry.photos || {});
   dropStaleSourceRefs(photos, sources);
   miscPhotos = JSON.parse(JSON.stringify(entry.miscPhotos || []));
@@ -18605,6 +18643,7 @@ async function executeDuplicate(index, withPhotos) {
   // of equipment, not an edit, so it must not share stable ids with the
   // original. Minted now so each photo copy's key names its own source.
   sources = JSON.parse(JSON.stringify(entry.sources || []));
+  qpSettleAll(sources);   // the duplicated unit's answers fold (build 182)
   // …and each Device ID is the tag of the ORIGINAL unit's breaker / valve
   // (build 93): copied, the duplicate's procedure told the worker to lock out
   // the other unit's breaker. The tech enters this unit's own.
@@ -21967,6 +22006,7 @@ async function loadAll() {
     rememberTemplateBefore();
 
     sources = state.sources || [];
+    qpSettleAll(sources);   // the restored unit's answers fold (build 182)
     // Apply the same CA → Compressed Air rename to the work-in-progress state
     // so a session that was open when the app updated doesn't show a blank
     // source dropdown for the renamed entries.

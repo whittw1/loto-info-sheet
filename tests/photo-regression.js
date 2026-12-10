@@ -211,6 +211,7 @@
 //           paused-tab launch, backup Replace, twin delete, marks messages and
 //           In/Out shape, undated edit, emergency-copy banner, bottom-bar
 //           warning, canary escaping sweep)
+//   T526      build 182 (wilkins 2026-12-09): only the tech's answers fold; an answer the app filled in stays open with its chip lit
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -11551,18 +11552,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 181 (was build 122\'s): APP_BUILD and the header label say 181, the service worker\'s cache is loto-collector-v7.175, Xcode\'s CURRENT_PROJECT_VERSION is 181 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 182 (was build 122\'s): APP_BUILD and the header label say 182, the service worker\'s cache is loto-collector-v7.176, Xcode\'s CURRENT_PROJECT_VERSION is 182 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 181 && !!label && +label[1] === 181, 'the build');
+    want(APP_BUILD === 182 && !!label && +label[1] === 182, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.175', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.176', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 181;,CURRENT_PROJECT_VERSION = 181;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 182;,CURRENT_PROJECT_VERSION = 182;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -19086,6 +19087,10 @@
       const want = (ok, what) => { if (!ok) fails.push(what); };
       let simpleWas = null;
       try { simpleWas = localStorage.getItem('loto_simple_verification'); } catch (e) {}
+      // build 182 leaves an answer the app filled in open (T526); this test sets its answers
+      // in code, so it folds as build 176 did (window.__qpFoldAll)
+      const foldAllWas = window.__qpFoldAll;
+      window.__qpFoldAll = true;
       try {
         formOfType('AHU-505', 'Air Handler', 'AHU - Steam');
         sources = [Object.assign(mkSrc('Electrical 480V'), { sourceId: genUuid(), deviceType: '', location: '', verification: '', collapsed: false })];
@@ -19158,6 +19163,7 @@
         got.off = [document.querySelectorAll('.qp-row').length, !!document.getElementById('src_energy_0') && !document.getElementById('src_energy_0').closest('.qp-more')].join('|');
         want(got.off === '0|true', 'Quick picks off: ' + got.off);
       } finally {
+        window.__qpFoldAll = foldAllWas;
         try { if (simpleWas === null) localStorage.removeItem('loto_simple_verification'); else localStorage.setItem('loto_simple_verification', simpleWas); } catch (e) {}
       }
       record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
@@ -20174,6 +20180,102 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+  // ==========================================================================
+  // BUILD 182 — only the tech's answers fold (wilkins 2026-12-09, after a day on
+  // 181, picked the "fold only what you picked" mockup: "Yes, build 182"). Fails on 181.
+  // ==========================================================================
+  // T526 — an answer the app filled in stays open with its chip lit
+  async function t526_appAnswersStayOpen() {
+    const N = 'T526 build 182 (wilkins 2026-12-09 on 181: the device "if [it wasn\'t] pre-selected, seemed to take more clicks"): on an open card a Device, Location or Verification the app filled in (a template\'s row, a source\'s defaults) stays open with its chip lit, so another device is one tap; a chip or a More… pick answers the list and folds it, and a tap on the lit chip accepts it and folds it; the Energy Source still folds; Duplicate keeps the original\'s folds; Copy from a saved unit folds what it copies; a saved unit opened to edit comes back folded; the saved row carries nothing new';
+    await resetAppState();
+    await withQuickPicksSetting(async () => {
+      const fails = [], got = {};
+      const want = (ok, what) => { if (!ok) fails.push(what); };
+      let simpleWas = null;
+      try { simpleWas = localStorage.getItem('loto_simple_verification'); localStorage.setItem('loto_simple_verification', '0'); } catch (e) {}
+      try {
+        const row = (f, i) => document.getElementById('qp_' + f + '_' + (i || 0));
+        const shape = (f, i) => {
+          const r = row(f, i);
+          if (!r) return 'no row';
+          if (r.classList.contains('qp-folded')) return 'folded:' + ((r.querySelector('.qp-fold') || { dataset: {} }).dataset.v || '?');
+          return 'open:' + ((r.querySelector('.qp-pick.on') || { dataset: {} }).dataset.v || '-');
+        };
+        const all = i => ['energy', 'device', 'location', 'verification'].map(f => shape(f, i)).join(' / ');
+        const appRow = (es) => Object.assign(mkSrc(es), { sourceId: genUuid(), deviceType: 'Gate Valve', location: 'Above Equipment', verification: 'GaugeOnly - Hot', auto: true, collapsed: false });
+        const quiet = fn => withDialogs({ confirm: false, choice: () => 'cancel' }, async () => { fn(); await sleep(0); }).then(() => closeAllPrompts());
+        formOfType('AHU-526', 'Air Handler', 'AHU - HHW');
+        sources = [appRow('HHW In')];
+        renderSources();
+        got.start = all(0);
+        want(got.start === 'folded:HHW In / open:Gate Valve / open:Above Equipment / open:GaugeOnly - Hot', 'the app\'s answers stay open and lit: ' + got.start);
+        // another device: one tap
+        const bfly = [...row('device').querySelectorAll('.qp-pick')].find(b => b.dataset.v === 'Butterfly Valve');
+        want(!!bfly, 'Butterfly Valve is a chip');
+        await quiet(() => bfly && bfly.click());
+        got.pick = [sources[0].deviceType, all(0)].join(' | ');
+        want(got.pick === 'Butterfly Valve | folded:HHW In / folded:Butterfly Valve / open:Above Equipment / open:GaugeOnly - Hot', 'one tap picks and folds the device, the rest stay open: ' + got.pick);
+        // Duplicate: the copy folds where the original did
+        await quiet(() => duplicateSource(0));
+        const dupIdx = sources.length === 2 ? 1 : -1;
+        if (dupIdx === 1) { sources[0].collapsed = true; sources[1].collapsed = false; renderSources(); }
+        got.dup = dupIdx === 1 ? all(1) : 'no copy';
+        want(got.dup === 'folded:HHW In / folded:Butterfly Valve / open:Above Equipment / open:GaugeOnly - Hot', 'the duplicate keeps the folds: ' + got.dup);
+        if (dupIdx === 1) sources.splice(1, 1);
+        sources[0].collapsed = false; renderSources();
+        // the lit chip accepts the app's answer
+        const lit = row('location') && row('location').querySelector('.qp-pick.on');
+        if (lit) lit.click();
+        got.accept = [sources[0].location, shape('location')].join(' | ');
+        want(got.accept === 'Above Equipment | folded:Above Equipment', 'the lit chip accepts and folds: ' + got.accept);
+        // a More… pick answers it too
+        const ver = document.getElementById('src_ver_0');
+        await quiet(() => { if (ver) { ver.value = 'Drain Only - Hot'; ver.dispatchEvent(new Event('change', { bubbles: true })); } });
+        got.more = [sources[0].verification, shape('verification')].join(' | ');
+        want(got.more === 'Drain Only - Hot | folded:Drain Only - Hot', 'a More… pick folds: ' + got.more);
+        // Change still opens a folded list, and a pick folds it again
+        row('device').querySelector('.qp-change').click();
+        got.change = shape('device');
+        want(got.change === 'open:Butterfly Valve', 'Change opens it: ' + got.change);
+        row('device').querySelector('.qp-pick.on').click();
+        want(shape('device') === 'folded:Butterfly Valve', 'the lit chip folds it back');
+        // a saved unit opened to edit: every answered list folds, the row as saved
+        sources[0].collapsed = true;
+        let saved = null;
+        await withDialogs({ confirm: true, choice: () => 'cancel' }, async () => { saved = saveEntry(); await sleep(0); });
+        closeAllPrompts();
+        const sIdx = saved ? savedEquipment.indexOf(saved) : -1;
+        got.savedKeys = saved && saved.sources && saved.sources[0] ? Object.keys(saved.sources[0]).filter(k => /qp|picked|settled/i.test(k)).join() : 'not saved';
+        want(got.savedKeys === '', 'the saved row carries nothing new: ' + got.savedKeys);
+        if (sIdx >= 0) {
+          await withDialogs({ confirm: true, choice: () => 'cancel' }, async () => { editSaved(sIdx); await sleep(0); });
+          closeAllPrompts();
+          sources.forEach((s, i) => { s.collapsed = i !== 0; });
+          renderSources();
+          got.edit = all(0);
+          want(got.edit === 'folded:HHW In / folded:Butterfly Valve / folded:Above Equipment / folded:Drain Only - Hot', 'the reopened unit folds: ' + got.edit);
+          // Copy from a saved unit onto a row the app filled in: what it copies folds
+          sources.push(appRow('HHW Out'));
+          sources.forEach((s, i) => { s.collapsed = i !== sources.length - 1; });
+          renderSources();
+          const t = sources.length - 1;
+          got.beforeCopy = all(t);
+          showCopySourceDialog(t);
+          applyCopySource(sIdx, 0);
+          closeCopySourceDialog();
+          sources.forEach((s, i) => { s.collapsed = i !== t; });
+          renderSources();
+          got.copy = all(t);
+          want(got.beforeCopy === 'folded:HHW Out / open:Gate Valve / open:Above Equipment / open:GaugeOnly - Hot', 'a new app row stays open: ' + got.beforeCopy);
+          want(got.copy === 'folded:HHW In / folded:Butterfly Valve / folded:Above Equipment / folded:Drain Only - Hot', 'the copy folds: ' + got.copy);
+        } else fails.push('the unit was not saved');
+      } finally {
+        try { if (simpleWas === null) localStorage.removeItem('loto_simple_verification'); else localStorage.setItem('loto_simple_verification', simpleWas); } catch (e) {}
+      }
+      record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+    });
+  }
+
   const ALL_TESTS = [t1_sameNameDistinctExports, t2_reExportStability, t3_duplicateEntry,
     t4_crossLinkGate, t4b_hashGateHardAbort, t5_legacyKeyNotSilent, t6_keyFormat, t8_retakeThenDiscard,
     t9_removeMiscThenDiscard, t10_reattachOrphans, t11_duplicateSourceThenRetakeCopy,
@@ -20380,7 +20482,8 @@
     t513_aboutThisPump, t514_aboutThisHeatExchanger, t515_oneSystem, t516_systemPickedDirectly, t517_systemSheetContract,
     t518_templateDefaults179, t519_templateWithoutRowsReplacesTheLast, t520_templateDrivesAskTheirFeeder, t521_typeTemplatesAskTheirTypesQuestions,
     t522_arcFlashOnSwitchgearAndUps, t523_cableAndChemicalChecks,
-    t524_waterHeaterHotChecksOnWaterRowsOnly, t525_typedMagnitudeOnEveryLine];
+    t524_waterHeaterHotChecksOnWaterRowsOnly, t525_typedMagnitudeOnEveryLine,
+    t526_appAnswersStayOpen];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
