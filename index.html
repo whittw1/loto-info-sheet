@@ -604,7 +604,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b182</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b183</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -1339,7 +1339,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 182;
+const APP_BUILD = 183;
 
 // ============================================================================
 // DATA
@@ -3722,6 +3722,18 @@ function unitKinds(type, template, srcs) {
     vacPump: !xfmr && t === 'Medical Vacuum Pump',
     plantBoiler: !xfmr && t === LARGE_STEAM_BOILER,   // build 169: Purge Seconds
     exhaustFan: !xfmr && t === 'Exhaust Fan',   // build 145: the biohazard question
+    // build 183 (Group 1 sheets): by template, the pumps that share one by type
+    generator: !xfmr && (type === 'Generator' || t === 'Emergency Generator'),
+    firePump: !xfmr && t === 'Fire Pump',
+    jockey: !xfmr && type === 'Fire Jockey Pump' && t !== 'Fire Pump',
+    miniSplit: !xfmr && t === 'Mini Split',
+    condUnit: !xfmr && t === 'Condensing Unit',
+    chwPump: !xfmr && (type === 'CHW Pump' || type === 'Condenser Water Pump'),
+    tower: !xfmr && t === 'Cooling Tower',
+    hwBoiler: !xfmr && t === 'Boiler - Natural Gas - HHW',
+    feedPump: !xfmr && t === 'Feedwater Pump',
+    daTank: !xfmr && t === 'DA Tank',
+    plateHx: !xfmr && t === 'Heat Exchanger - CHW/Glycol',
     xfmr: xfmr,
     refrigerant: REFRIGERANT_TEMPLATES.includes(t)
       || (srcs || []).some(s => s && /refrigerant/i.test(String(s.energySource || '')))
@@ -6048,6 +6060,9 @@ function changeLaterAutoNotes(entryLike) {
   if (k.chiller && a.chillerDrive === 'Can\'t tell') notes.push(CHILLER_DRIVE_NOTE);
   // Build 178: whether a pump can be locked out on its own decides its procedure
   if (k.hhwPump && a.hhwIsolation === 'Can\'t tell') notes.push(hhwIsolationNote(entryLike));
+  // Build 183: a Can't tell on a question that adds a row or a Device (or, on a
+  // pump, decides whether it can be locked out alone) is the office's to find out
+  group1ChangeLaterNotes(entryLike, k, a).forEach(n => notes.push(n));
   // The point is named for the medium since build 122 ("No purge point found…").
   // Every "None found" that goes on the sheet: loto-web prints its stop line
   // whatever the Device, so one held on a pump row writes it too (build 123
@@ -6095,6 +6110,33 @@ function changeLaterAutoNotes(entryLike) {
     if (s.springReturn === 'cant_tell') notes.push('Damper actuator #' + damperN + ': spring return not determined');
   });
   return notes;
+}
+function group1ChangeLaterNotes(entryLike, k, a) {
+  const me = String(entryLike.equipName || '').trim();
+  const out = [];
+  const ct = v => v === 'Can\'t tell';
+  if (k.generator) {
+    if (ct(a.genBatteries)) out.push('Can\'t tell whether ' + (me || 'the generator') + ' has starting batteries');
+    if (ct(a.genCharger)) out.push('Can\'t tell whether the battery charger has its own breaker');
+    if (ct(a.genHeater)) out.push('Can\'t tell whether the block heater has its own breaker');
+    if (ct(a.genFuel)) out.push('Can\'t tell what fuel ' + (me || 'the generator') + ' runs on');
+  }
+  if (k.firePump) {
+    if (a.fpDriver === 'Diesel engine') out.push((me || 'This fire pump') + ' has a diesel engine: the Fire Pump procedure is written for an electric motor');
+    if (ct(a.fpDriver)) out.push('Can\'t tell whether ' + (me || 'the fire pump') + ' has an electric motor or a diesel engine');
+    if (ct(a.fpFeeds)) out.push('Can\'t tell whether ' + (me || 'the fire pump') + '\'s controller has a second (emergency) feed');
+  }
+  if (k.jockey && ct(a.jkFire)) out.push('Can\'t tell which fire pump ' + (me || 'this jockey pump') + ' holds pressure for');
+  if (k.miniSplit && ct(a.msIndoor)) out.push('Can\'t tell how the indoor unit is powered');
+  if (k.condUnit && a.cuServes === 'Walk-in' && ct(a.cuEvap)) out.push('Can\'t tell whether the walk-in\'s evaporator has its own breaker');
+  if (k.chwPump && ct(a.cpIsolation)) out.push(hhwIsolationNote(entryLike));
+  if (k.tower) {
+    if (ct(a.ctDrive)) out.push('Can\'t tell whether the tower\'s fans have a drive');
+    if (ct(a.ctBasin)) out.push('Can\'t tell whether the basin heater has its own breaker');
+  }
+  if (k.hwBoiler && ct(a.blBlower)) out.push('Can\'t tell whether the burner blower has its own feed');
+  if (k.daTank && ct(a.daMakeup)) out.push('Can\'t tell whether a make-up water line feeds the DA tank');
+  return out;
 }
 function changeLaterSheetText(entryLike) {
   const own = String((entryLike.unitAnswers || {}).changeLater || '').replace(/\s*\n\s*/g, '; ').trim();
@@ -6292,12 +6334,14 @@ function buildUnitQuestionsHtml(k, template, auto) {
     if (a.hhwIsolation === 'Shared valves') parts.push(group('Other pumps on these valves', nameBox('hhwOtherPumps', 'e.g. HWP-2; HWP-3'), 'go into Tied To'));
     if (a.hhwFeedsHx === 'Yes' && a.hhwIsolation === 'Shared valves') parts.push(oneSystem('pump', hx));
   }
-  if (k.hxSteam) {   // build 178: About this heat exchanger, changeable here
+  if (k.hxSteam || k.plateHx) {   // build 178: About this heat exchanger, changeable here (build 183: a plate one too)
     parts.push(group('Pumps that move water through it?', pick('hxPumps', HX_PUMPS)));
-    if (a.hxPumps === 'Yes') parts.push(group('Its pumps', nameBox('hxPumpNames', 'e.g. HWP-1; HWP-2'), 'go into Tied To; ; between the names'));
+    if (a.hxPumps === 'Yes') parts.push(group('Its pumps', nameBox('hxPumpNames', k.plateHx ? 'e.g. CHWP-3; CWP-3' : 'e.g. HWP-1; HWP-2'), 'go into Tied To; ; between the names'));
     parts.push(group('Each pump locked out on its own?', pick('hxIsolation', HHW_ISOLATION)));
-    if (a.hxPumps === 'Yes' && a.hxIsolation === 'Shared valves') parts.push(oneSystem('hx', 'this heat exchanger'));
+    if (k.hxSteam && a.hxPumps === 'Yes' && a.hxIsolation === 'Shared valves') parts.push(oneSystem('hx', 'this heat exchanger'));
   }
+  if (k.hhwPump && a.hhwBoiler) parts.push(group('Its boiler', nameBox('hhwBoiler', 'e.g. BLR-1', true), 'Tied To: Shut Down; clear it if it isn\u2019t'));   // build 183
+  group1QuestionParts(k, a, { group, pick, nameBox }).forEach(x => parts.push(x));
   if (k.plantBoiler) {   // build 169 (wilkins: "Ask in the field"): the light-off SOP's purge
     const typed = String(a.purgeSeconds == null ? '' : a.purgeSeconds).trim();
     parts.push(group('Burner purge (seconds)', html`<input type="text" id="uq_purgeSeconds" inputmode="numeric" maxlength="4"
@@ -6427,6 +6471,10 @@ function setUnitAnswer(key, value) {
     if (k.chiller && key === 'chillerCooling' && applyChillerCooling(value)) renderSources();
     if (key !== 'chillerDrive') syncAppTiedTo();
   }
+  if (GROUP1_KEYS.has(key)) {   // build 183: the Group 1 answers' rows and Tied To
+    syncAnswerRows(key);
+    syncAppTiedTo();
+  }
   // Redrawn only when the pick changes the section (an Other box, the biohazard
   // warning, a change-later note); otherwise the select just used stays as it
   // is, focus and all (build 145 review), and shows a pick made by code.
@@ -6437,6 +6485,79 @@ function setUnitAnswer(key, value) {
     if (sel && sel.tagName === 'SELECT' && sel.value !== (value || '')) sel.value = value || '';
   }
   autoSaveCurrent();
+}
+// Build 183: the Group 1 sheets' answers, changeable in the unit's box. A
+// follow-up shows only where its answer leads to it (the no-clutter rule).
+function group1QuestionParts(k, a, f) {
+  const { group, pick, nameBox } = f;
+  const out = [];
+  const yn = DATA.yesNoCantTell;
+  const volts = (key, list) => out.push(group('Its voltage', pick(key, feedVoltages(list))));
+  if (k.generator) {
+    out.push(group('Starting batteries?', pick('genBatteries', GEN_BATTERIES), 'Battery · Bag, Qty = sets'));
+    if (genBatterySets(a)) out.push(group('Set voltage', pick('genBatteryV', GEN_BATTERY_V)));
+    out.push(group('Battery charger on its own breaker?', pick('genCharger', yn), 'Electrical 120V · Breaker'));
+    out.push(group('Block heater on its own breaker?', pick('genHeater', yn)));
+    if (a.genHeater === 'Yes') out.push(group('Block heater voltage', pick('genHeaterV', feedVoltages(GEN_HEATER_V))));
+    out.push(group('Fuel?', pick('genFuel', GEN_FUELS), 'Diesel adds Fuel Oil In; gas, Natural Gas or Propane'));
+    out.push(group('Separate day tank?', pick('genDayTank', yn, '', GEN_DAY_TANK_WORDS)));
+    if (a.genDayTank === 'Yes') out.push(group('Day tank', nameBox('genDayTankName', 'e.g. DT-1', true), 'offered next on Save & New'));
+  }
+  if (k.firePump) {
+    out.push(group('Motor or diesel engine?', pick('fpDriver', FP_DRIVERS)));
+    out.push(group('Two power feeds?', pick('fpFeeds', yn, '', FP_FEED_WORDS), 'Yes adds the Emergency feed row'));
+    out.push(group('Jockey pump?', pick('fpJockey', yn)));
+    if (a.fpJockey === 'Yes') out.push(group('Jockey pump', nameBox('fpJockeyName', 'e.g. JP-1', true), 'goes into Tied To'));
+  }
+  if (k.jockey) {
+    out.push(group('Holds pressure for a fire pump?', pick('jkFire', yn, '', JK_WORDS)));
+    if (a.jkFire === 'Yes') out.push(group('Fire pump', nameBox('jkFirePump', 'e.g. FP-1', true), 'goes into Tied To'));
+  }
+  if (k.miniSplit) {
+    out.push(group('Indoor unit powered', pick('msIndoor', MS_INDOOR)));
+    if (a.msIndoor === 'Its own breaker') volts('msIndoorV', MS_INDOOR_V);
+  }
+  if (k.condUnit) {
+    out.push(group('What does it serve?', pick('cuServes', CU_SERVES, '', CU_SERVES_WORDS)));
+    if (a.cuServes === 'Walk-in') out.push(group('Evaporator on its own breaker?', pick('cuEvap', yn)));
+    if (a.cuServes === 'Walk-in' && a.cuEvap === 'Yes') volts('cuEvapV', CU_EVAP_V);
+  }
+  if (k.chwPump) {
+    out.push(group('Serves one chiller only?', pick('cpServes', CP_SERVES)));
+    if (a.cpServes === 'One chiller only') out.push(group('Chiller', nameBox('cpChiller', 'e.g. CHLR-1', true), 'goes into Tied To'));
+    out.push(group('Locked out on its own?', pick('cpIsolation', HHW_ISOLATION), 'its own suction and discharge valves'));
+    if (a.cpIsolation === 'Shared valves') out.push(group('Other pumps on these valves', nameBox('cpOtherPumps', 'e.g. CHWP-2; CHWP-3'), 'go into Tied To'));
+  }
+  if (k.tower) {
+    out.push(group('How many fans?', pick('ctFans', CT_FANS), 'the Kinetic row\u2019s Quantity'));
+    out.push(group('Drive on the fans?', pick('ctDrive', yn, '', CT_DRIVE_WORDS), 'Yes makes its Electrical row a VFD'));
+    out.push(group('Basin heater on its own breaker?', pick('ctBasin', yn)));
+    if (a.ctBasin === 'Yes') volts('ctBasinV', CT_BASIN_V);
+    out.push(group('Serves one chiller only?', pick('ctServes', CT_SERVES)));
+    if (a.ctServes === 'One chiller only') {
+      out.push(group('Chiller', nameBox('ctChiller', 'e.g. CHLR-2', true), 'goes into Tied To'));
+      out.push(group('Its condenser water pump', nameBox('ctCwPump', 'e.g. CWP-2', true), 'goes into Tied To'));
+    }
+  }
+  if (k.hwBoiler) {
+    out.push(group('Its own boiler pump?', pick('blPump', BL_PUMP)));
+    if (a.blPump === 'Its own') out.push(group('Boiler pump', nameBox('blPumpName', 'e.g. HWP-B1', true), 'goes into Tied To'));
+    out.push(group('Burner blower on its own feed?', pick('blBlower', yn)));
+    if (a.blBlower === 'Yes') volts('blBlowerV', BL_BLOWER_V);
+  }
+  if (k.feedPump) {
+    out.push(group('Feeds one boiler only?', pick('fwServes', FW_SERVES)));
+    if (a.fwServes === 'One boiler only') {
+      out.push(group('Boiler', nameBox('fwBoiler', 'e.g. BLR-1', true)));
+      out.push(group('Only feed pump on it?', pick('fwOnly', yn, '', HHW_ONLY_WORDS), 'the only pump: Tied To Shut Down the boiler'));
+    }
+  }
+  if (k.daTank) {
+    out.push(group('Feed pumps that draw from it?', pick('daPumps', yn)));
+    if (a.daPumps === 'Yes') out.push(group('Its feed pumps', nameBox('daPumpNames', 'e.g. FWP-1; FWP-2'), 'go into Tied To; ; between the names'));
+    out.push(group('Make-up water line into the tank?', pick('daMakeup', yn), 'Yes adds DW In'));
+  }
+  return out;
 }
 // The section as it would be drawn, less what a select or checkbox shows.
 function unitQuestionsShape() {
@@ -6801,21 +6922,33 @@ function chillerElectricalRow() {
 // & New notes the mismatch.
 function applyChillerDrive(value) {
   const row = chillerElectricalRow();
-  if (!row) return false;
+  return row ? applyDriveAnswer([row], value) : false;
+}
+// Build 183: the same on a cooling tower's Electrical line(s). Yes makes the
+// first a VFD unless one is a drive already; any other answer puts back every
+// app-made VFD nobody has touched (a tower's drives on separate lines are copies
+// of the first, flags and all). The flags keep build 177's names.
+function applyDriveAnswer(rows, value) {
+  rows = (rows || []).filter(Boolean);
+  if (!rows.length) return false;
   if (value === 'Yes') {
-    if (isDriveDevice(row.deviceType)) return false;
+    const row = rows[0];
+    if (rows.some(r => isDriveDevice(r.deviceType))) return false;
     row._chillerDriveWas = row.deviceType || '';
     row.deviceType = 'VFD';
     row._chillerDrive = true;
     return true;
   }
-  if (row._chillerDrive && row.deviceType === 'VFD' && !row.userEdited) {
-    row.deviceType = row._chillerDriveWas || 'Disconnect';
-    delete row._chillerDrive;
-    delete row._chillerDriveWas;
-    return true;
-  }
-  return false;
+  let back = false;
+  rows.forEach(row => {
+    if (row._chillerDrive && row.deviceType === 'VFD' && !row.userEdited) {
+      row.deviceType = row._chillerDriveWas || 'Disconnect';
+      delete row._chillerDrive;
+      delete row._chillerDriveWas;
+      back = true;
+    }
+  });
+  return back;
 }
 // Water-cooled: Condenser Water In and Out after the CHW rows (butterfly valves,
 // as the template's CHW ones), unless the unit has a condenser water row
@@ -6898,11 +7031,14 @@ function unitTieWant(entryLike) {
     const hx = hhwHxName(a);
     if (hx && a.hhwIsolation === 'Its own valves' && a.hhwOnlyPump === 'Yes') want = { names: [hx], action: 'Shut Down' };
     else if (hx && a.hhwIsolation === 'Shared valves') want = { names: [hx].concat(splitTiedNames(a.hhwOtherPumps)), action: 'Shut Down & LOTO' };
-  } else if (k.hxSteam) {
+    // build 183: a boiler's own pump, started from the boiler (hhwBoiler)
+    const blr = firstName(a.hhwBoiler);
+    if (blr) want = { names: want.names.concat([blr]), action: want.action || 'Shut Down' };
+  } else if (k.hxSteam || k.plateHx) {   // build 183: the plate heat exchanger too
     const pumps = hxPumpList(a).map(p => p.name);
     if (a.hxIsolation === 'Its own valves') want = { names: pumps, action: 'Shut Down' };
     else if (a.hxIsolation === 'Shared valves') want = { names: pumps, action: 'Shut Down & LOTO' };
-  }
+  } else want = group1TieWant(k, a);
   const names = uniqueNames(want.names).filter(n => !samePumpName(n, el.equipName));
   return names.length ? { names, action: want.action } : NO_TIE;
 }
@@ -6943,12 +7079,31 @@ function setUnitNames(key, value) {
 }
 // The answers that move Tied To (and a chiller's drive and condenser rows)
 const UNIT_TIE_KEYS = new Set(['chillerDrive', 'chillerCooling', 'chillerPumps', 'hhwFeedsHx', 'hhwIsolation', 'hhwOnlyPump', 'hxPumps', 'hxIsolation']);
+// Build 183: what the Group 1 sheets' answers want in Tied To
+function group1TieWant(k, a) {
+  const shut = names => ({ names, action: 'Shut Down' });
+  if (k.firePump && a.fpJockey === 'Yes') return shut(splitTiedNames(a.fpJockeyName));
+  if (k.jockey && a.jkFire === 'Yes') return shut(splitTiedNames(a.jkFirePump).slice(0, 1));
+  if (k.chwPump) {
+    const ch = cpChillerName(a);
+    if (a.cpIsolation === 'Shared valves') {
+      const names = (ch ? [ch] : []).concat(splitTiedNames(a.cpOtherPumps));
+      return names.length ? { names, action: 'Shut Down & LOTO' } : NO_TIE;
+    }
+    return ch ? shut([ch]) : NO_TIE;
+  }
+  if (k.tower && a.ctServes === 'One chiller only') return shut([firstName(a.ctChiller)].concat(splitTiedNames(a.ctCwPump)).filter(Boolean));   // every pump it offers next
+  if (k.hwBoiler && a.blPump === 'Its own') return shut(splitTiedNames(a.blPumpName));
+  if (k.feedPump && fwBoilerName(a) && a.fwOnly === 'Yes') return shut([fwBoilerName(a)]);
+  if (k.daTank && a.daPumps === 'Yes') return shut(splitTiedNames(a.daPumpNames));
+  return NO_TIE;
+}
 
 // ---- The sheet ---------------------------------------------------------------
 // spec: { id, overlayId, prefix, title, intro, keys (unitAnswers it opens on),
 // lists ({ key: { min, max } }: name boxes), start(a, spec), body(a, ui, spec),
 // buttons(a, spec), onType(a, spec), apply(answers | null, act, spec) }.
-const UNIT_SHEET_OVERLAYS = ['chillerSheetOverlay', 'pumpSheetOverlay', 'hxSheetOverlay', 'systemSheetOverlay'];
+const UNIT_SHEET_OVERLAYS = ['chillerSheetOverlay', 'pumpSheetOverlay', 'hxSheetOverlay', 'systemSheetOverlay', 'unitSheetOverlay'];   // build 183: the Group 1 sheets'
 const SHEET_SKIP_DONE = [{ id: 'Skip', label: 'Skip for now', act: 'skip' }, { id: 'Done', label: 'Done', act: 'done', primary: true }];
 let _unitSheet = null;   // { spec, answers, resolve } while one is open
 // A list key's boxes: its names, then blanks up to min
@@ -7011,6 +7166,18 @@ function paintUnitSheet(focusId) {
         onclick="pickUnitSheet(${jsArg(key)},${jsArg(v)})">${a[key] === v ? '✓ ' : ''}${(words && words[v]) || v.replace('\'', '’')}</button>`)}</div>
       ${after || ''}
     </div>`,
+    // Chips of which several may be on (build 183); spec.only[key] lists the ones that stand alone
+    multi: (key, q, hint, list, last, after) => {
+      const on = Array.isArray(a[key]) ? a[key] : [];
+      return html`<div style="padding:12px 0;${last ? '' : 'border-bottom:1px solid var(--border);'}">
+      <div style="font-size:15px;font-weight:700;margin-bottom:3px;">${q}</div>
+      ${hint ? html`<div style="${dim}margin-bottom:8px;">${hint}</div>` : ''}
+      <div class="qp-row" role="group" aria-label="${q}">${list.map((v, n) => html`<button type="button" id="${p}_${key}_${n}"
+        class="qp-chip${on.includes(v) ? ' on' : ''}" aria-pressed="${on.includes(v) ? 'true' : 'false'}"
+        onclick="pickUnitSheetMulti(${jsArg(key)},${jsArg(v)})">${on.includes(v) ? '✓ ' : ''}${v.replace('\'', '’')}</button>`)}</div>
+      ${after || ''}
+    </div>`;
+    },
     // One box (a name, or several with ";")
     box: (key, text, placeholder, suggest) => html`<div style="flex:1 1 180px;min-width:0;">${label(p + '_' + key, text)}
       <input type="text" id="${p}_${key}" value="${a[key] || ''}" placeholder="${placeholder}" autocomplete="off" autocapitalize="characters"
@@ -7046,6 +7213,15 @@ function pickUnitSheet(key, value) {
   if (!_unitSheet) return;
   const a = _unitSheet.answers;
   a[key] = a[key] === value ? '' : value;
+  paintUnitSheet();
+}
+function pickUnitSheetMulti(key, value) {
+  if (!_unitSheet) return;
+  const a = _unitSheet.answers, only = ((_unitSheet.spec.only || {})[key]) || [];
+  let on = Array.isArray(a[key]) ? a[key].slice() : [];
+  if (on.includes(value)) on = on.filter(v => v !== value);
+  else on = only.includes(value) ? [value] : on.filter(v => !only.includes(v)).concat([value]);
+  a[key] = on;
   paintUnitSheet();
 }
 function typeUnitSheet(key, idx, value) {
@@ -7086,6 +7262,7 @@ const CHILLER_SHEET = {
   id: 'chiller-sheet', overlayId: 'chillerSheetOverlay', prefix: 'cs', title: 'About this chiller',
   intro: 'Tap what you see. You can change any answer later on the unit.',
   keys: ['capacitors', 'chillerDrive', 'chillerCooling', 'chillerPumps', 'chillerChwPump', 'chillerCwPump'],
+  start: (a) => prefillChillerPumps(a),   // build 183
   body: (a, ui) => html`
     ${ui.row('chillerDrive', 'Drive on this chiller?', 'Marked VSD, AFD or VFD on the starter’s label, or a drive cabinet on or beside the chiller. No drive = a starter (solid-state or wye-delta).', DATA.yesNoCantTell, CHILLER_DRIVE_WORDS)}
     ${ui.row('capacitors', 'Separate capacitor bank?', 'Power factor or harmonic filter capacitors, in their own section or cabinet. Not the drive’s own.', DATA.yesNoCantTell)}
@@ -7116,6 +7293,20 @@ const CHILLER_SHEET = {
   }
 };
 function askChillerSheet() { return openUnitSheet(CHILLER_SHEET); }
+// Build 183: the pumps saved before their chiller, answered "One chiller only"
+// with this chiller's name, fill in "Its own pumps?" while it is unanswered
+function prefillChillerPumps(a) {
+  const me = sheetUnitName('');
+  if (a.chillerPumps || !me) return;
+  const code = formFacilityCode();
+  const mine = savedEquipment.filter(e => e && !sameEntryId(e.id, currentEntryId) && entryHospitalCode(e) === code
+    && unitKinds(e.equipType, e.template, e.sources).chwPump && samePumpName(cpChillerName(e.unitAnswers), me));
+  if (!mine.length) return;
+  const of = type => uniqueNames(mine.filter(e => e.equipType === type).map(e => e.equipName)).join(TIED_NAME_SEP);
+  a.chillerPumps = 'Its own';
+  a.chillerChwPump = of(CHILLER_CHW_PUMP_TYPE);
+  a.chillerCwPump = of(CHILLER_CW_PUMP_TYPE);
+}
 
 // The pump's sheet
 const HHW_PUMP_SHEET = {
@@ -7352,6 +7543,505 @@ function systemRowTag(i) {
   return '';
 }
 
+// ---- Group 1 sheets (build 183, wilkins 2026-12-13: "Build all 11") ---------
+// Eleven more equipment sheets on build 177/178's engine (openUnitSheet), from
+// the "Equipment prompts mockup" canvas (Group 1 boards, decided 2026-12-13):
+// the generator, the fire pump and its jockey pump, the mini split, the
+// condensing unit, the chilled water / condenser water pump, the cooling tower,
+// the hot water boiler, the feedwater pump, the DA tank and the plate heat
+// exchanger. As on the chiller: one pop-up once the unit's rows are in (the
+// generator after its type's voltage, the rest after the template's,
+// maybeAskUnitSheet), Skip for now applies nothing, and every answer stays
+// changeable in the unit's box. What they write is what loto-web already reads
+// — rows, a Device, Tied To, a change-later note — and nothing new reaches the
+// sheet: the answers ride in entries.json's unitAnswers copy only.
+//  - A row an answer stands for carries _sheetRow (its tag): the answer adds it,
+//    changes it and takes it back while nobody has touched it (no edit, Device
+//    ID or photo); a touched one is the tech's and stays (syncSheetRow). A row of
+//    the tech's own that already is it (a Battery row typed by hand) keeps the
+//    app from adding another.
+//  - A name an answer gives goes into Tied To (unitTieWant) and, where it is a
+//    unit of its own, is offered next on Save & New (ownPumpsOf).
+//  - "Can't tell" on a question that adds a row or a Device writes a change-later
+//    note for the office (changeLaterAutoNotes); on a tie question it writes
+//    none, as builds 177/178 — except "locked out on its own", which decides
+//    whether a pump's own procedure is honest.
+// A row's label (Battery charger, Block heater, Indoor unit, Walk-in evaporator,
+// Basin heater, Burner blower) goes in its Detail, as the mockups show: the app's
+// card shows it and the sheet carries it (col 7), but loto-web keeps Detail as
+// the photo position marker (photo_detail, at most 20 characters) and does not
+// print it in the procedure.
+const SHEET_ROW_FIELDS = ['energySource', 'deviceType', 'quantity', 'location', 'verification', 'detail'];
+function sheetRowUntouched(s, i) {
+  return !!s && !!s.auto && !s.userEdited && !String(s.deviceId || '').trim() && !(photos['source_' + i] && photos['source_' + i].dbKey);
+}
+// The row `tag` as `want` says (null: none). dupe(s): a row not the app's that
+// already is it. at 'electrical': after the Electrical rows, else at the end.
+function syncSheetRow(tag, want, dupe, at) {
+  const i = sources.findIndex(s => s && s._sheetRow === tag);
+  if (!want) return i >= 0 ? removeUntouchedAutoRow(s => s._sheetRow === tag) : false;
+  if (i >= 0) {
+    const s = sources[i];
+    if (!sheetRowUntouched(s, i)) return false;
+    let changed = false;
+    SHEET_ROW_FIELDS.forEach(f => { if (want[f] !== undefined && s[f] !== want[f]) { s[f] = want[f]; changed = true; } });
+    return changed;
+  }
+  if (dupe && sources.some(s => s && !s._sheetRow && dupe(s))) return false;
+  const row = Object.assign({ quantity: 1, location: '', verification: '', duplicate: 'No', detail: '', deviceType: '' }, want,
+    { collapsed: true, auto: true, _sheetRow: tag });
+  noteDefaultDrain(row);
+  if (at === 'electrical') addAfterElectrical(row); else sources.push(row);
+  return true;
+}
+// A feed the sheet adds: an Electrical row at the voltage picked
+const SHEET_FEED_VOLTAGES = ['120V', '208V', '240V', '277V', '480V'];
+function feedVoltages(list) { return (list || SHEET_FEED_VOLTAGES).filter(v => DATA.energySources.includes('Electrical ' + v)); }
+function sheetFeedRow(voltage, device, detail) {
+  return { energySource: 'Electrical ' + (voltage || '208V'), deviceType: device, detail };
+}
+// The voltage a sheet's feed starts on: the unit's own Electrical row's, else 208V
+function unitFeedVoltage(list) {
+  const feed = sources.find(s => s && isElectricalSource(s) && !s._sheetRow);
+  const v = feed ? String(feed.energySource || '').replace(/^Electrical\s*/, '') : '';
+  const ok = feedVoltages(list);
+  return ok.includes(v) ? v : ok.includes('208V') ? '208V' : (ok[0] || '');
+}
+const hasDetail = re => s => isElectricalSource(s) && re.test(String(s.detail || ''));
+function sheetUnitName(fallback) { return String((document.getElementById('equipName') || {}).value || '').trim() || fallback; }
+function firstName(text) { return splitTiedNames(text)[0] || ''; }
+
+// The generator (type Generator, or the Emergency Generator template). Asked
+// after its type's voltage, as the chiller (afterTypeVoltage).
+const GEN_BATTERIES = ['1 set', '2 sets', 'None', 'Can\'t tell'];
+const GEN_BATTERY_V = ['12V', '24V'];
+const GEN_LOADS = ['Battery charger', 'Block heater', 'Neither', 'Can\'t tell'];
+const GEN_HEATER_V = ['120V', '208V', '240V'];
+const GEN_FUELS = ['Diesel', 'Natural gas', 'Propane', 'Can\'t tell'];
+const GEN_FUEL_ROWS = { 'Diesel': 'Fuel Oil In', 'Natural gas': 'Natural Gas', 'Propane': 'Propane' };
+const GEN_FUEL_LOCATION = 'At Engine Fuel Supply';
+const GEN_DAY_TANK_WORDS = { 'No': 'No, a base tank' };
+const genBatterySets = a => a.genBatteries === '1 set' ? 1 : a.genBatteries === '2 sets' ? 2 : 0;
+function genLoadsOf(a) {
+  if (a.genCharger === 'Can\'t tell' && a.genHeater === 'Can\'t tell') return ['Can\'t tell'];
+  if (a.genCharger === 'No' && a.genHeater === 'No') return ['Neither'];
+  return [a.genCharger === 'Yes' ? 'Battery charger' : '', a.genHeater === 'Yes' ? 'Block heater' : ''].filter(Boolean);
+}
+const GENERATOR_SHEET = {
+  id: 'generator-sheet', overlayId: 'unitSheetOverlay', prefix: 'gs', title: 'About this generator', kind: 'generator', fromType: true,
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: ['genBatteries', 'genBatteryV', 'genCharger', 'genHeater', 'genHeaterV', 'genFuel', 'genDayTank', 'genDayTankName'],
+  only: { genLoads: ['Neither', 'Can\'t tell'] },
+  start: (a) => {
+    a.genLoads = genLoadsOf(a);
+    if (!a.genBatteryV) a.genBatteryV = '24V';
+    if (!a.genHeaterV) a.genHeaterV = unitFeedVoltage(GEN_HEATER_V);
+  },
+  answered: a => !!a.genBatteries && !!(a.genCharger || a.genHeater) && !!a.genFuel && !!a.genDayTank,
+  body: (a, ui) => {
+    const sets = genBatterySets(a), loads = Array.isArray(a.genLoads) ? a.genLoads : [];
+    const fuel = GEN_FUEL_ROWS[a.genFuel];
+    return html`
+    ${ui.row('genBatteries', 'Starting batteries?', 'On the engine skid, usually two 12V batteries wired as one 24V set. Each set’s cable is pulled and its terminal bagged.', GEN_BATTERIES, null, false,
+      sets ? ui.inset(html`${ui.row('genBatteryV', 'Set voltage', '', GEN_BATTERY_V, null, true)}${ui.note('Adds Battery ' + (a.genBatteryV || '24V') + ' DC · Bag · Qty ' + sets + ', On Equipment.')}`) : '')}
+    ${ui.multi('genLoads', 'Fed from a building panel?', 'Loads that stay live with the generator off: a battery charger on the wall or skid, a block heater on the engine. Tap each one that has its own breaker.', GEN_LOADS, false,
+      loads.includes('Battery charger') || loads.includes('Block heater') ? ui.inset(html`${loads.includes('Block heater') ? ui.row('genHeaterV', 'Block heater voltage', '', feedVoltages(GEN_HEATER_V), null, true) : ''}
+        ${ui.note((loads.includes('Battery charger') ? 'Adds Electrical 120V · Breaker, Detail Battery charger. ' : '')
+          + (loads.includes('Block heater') ? 'Adds Electrical ' + (a.genHeaterV || '208V') + ' · Breaker, Detail Block heater. ' : '') + 'Find each panel and photograph the breaker.')}`) : '')}
+    ${ui.row('genFuel', 'Fuel?', 'Diesel: the fuel line into the engine. Gas: the shutoff valve on the gas train.', GEN_FUELS, null, false,
+      fuel ? ui.inset(ui.note('Adds ' + fuel + ' · Ball Valve, ' + GEN_FUEL_LOCATION + '.')) : '')}
+    ${ui.row('genDayTank', 'Separate day tank?', 'A small tank on the wall or floor near the generator with its own fill pump, fed from a bulk tank. A tank built into the generator’s base isn’t separate.', DATA.yesNoCantTell, GEN_DAY_TANK_WORDS, true,
+      a.genDayTank === 'Yes' ? ui.inset(html`<div style="max-width:320px;">${ui.box('genDayTankName', 'Day tank', 'e.g. DT-1', true)}</div>${ui.note('Offered next on Save & New, as a chiller’s pumps are. No Tied To: the generator’s lockout doesn’t need the day tank off.')}`) : '')}`;
+  },
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'genBatteries', GEN_BATTERIES);
+    if (genBatterySets(unitAnswers)) putSheetAnswer(ans, 'genBatteryV', GEN_BATTERY_V); else delete unitAnswers.genBatteryV;
+    const loads = Array.isArray(ans.genLoads) ? ans.genLoads : splitTiedNames(ans.genLoads);
+    if (loads.includes('Can\'t tell')) { unitAnswers.genCharger = unitAnswers.genHeater = 'Can\'t tell'; }
+    else if (loads.includes('Neither')) { unitAnswers.genCharger = unitAnswers.genHeater = 'No'; }
+    else if (loads.length) {
+      unitAnswers.genCharger = loads.includes('Battery charger') ? 'Yes' : 'No';
+      unitAnswers.genHeater = loads.includes('Block heater') ? 'Yes' : 'No';
+    } else { delete unitAnswers.genCharger; delete unitAnswers.genHeater; }
+    if (unitAnswers.genHeater === 'Yes') putSheetAnswer(ans, 'genHeaterV', feedVoltages(GEN_HEATER_V)); else delete unitAnswers.genHeaterV;
+    putSheetAnswer(ans, 'genFuel', GEN_FUELS);
+    putSheetAnswer(ans, 'genDayTank', DATA.yesNoCantTell);
+    putSheetNames(ans, 'genDayTankName');
+    return finishGroup1Sheet();
+  }
+};
+
+// The fire pump (template Fire Pump). Decided 2026-12-13: with the fire pump
+// locked out the jockey is at least shut down (Tied To Shut Down; Shut Down &
+// LOTO stays a choice on the unit). A diesel engine only writes a note:
+// loto-web's Fire Pump procedure is the motor one.
+const FP_DRIVERS = ['Electric motor', 'Diesel engine', 'Can\'t tell'];
+const FP_FEED_WORDS = { 'Yes': 'Yes, two feeds', 'No': 'No, one feed' };
+const FP_NORMAL_FEED = 'Normal feed', FP_EMERGENCY_FEED = 'Emergency feed (transfer switch)';
+const FIRE_JOCKEY_TYPE = 'Fire Jockey Pump';
+const FIRE_PUMP_SHEET = {
+  id: 'fire-pump-sheet', overlayId: 'unitSheetOverlay', prefix: 'fs', title: 'About this fire pump', kind: 'firePump',
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: ['fpDriver', 'fpFeeds', 'fpJockey', 'fpJockeyName'],
+  answered: a => !!a.fpDriver && !!a.fpFeeds && !!a.fpJockey && (a.fpJockey !== 'Yes' || !!firstName(a.fpJockeyName)),
+  body: (a, ui) => {
+    const jp = firstName(a.fpJockeyName) || 'the jockey pump';
+    return html`
+    ${ui.row('fpDriver', 'Motor or diesel engine?', 'A diesel fire pump has an engine, two battery sets and a fuel tank in the pump room.', FP_DRIVERS, null, false,
+      a.fpDriver === 'Diesel engine' ? ui.inset(ui.note('The Fire Pump procedure is written for an electric motor, so a note goes to the office. Add the engine’s batteries and fuel by hand.')) : '')}
+    ${ui.row('fpFeeds', 'Two power feeds?', 'A controller with a transfer switch section (marked Transfer Switch, or Normal and Emergency source) is fed from normal power and from the generator.', DATA.yesNoCantTell, FP_FEED_WORDS, false,
+      a.fpFeeds === 'Yes' ? ui.inset(ui.note('Adds a second Electrical row. The first row’s Location becomes ' + FP_NORMAL_FEED + ', the new one’s ' + FP_EMERGENCY_FEED + '. Photograph both breakers.')) : '')}
+    ${ui.row('fpJockey', 'Jockey pump?', 'The small pump beside it that keeps the sprinkler main pressurized between fires.', DATA.yesNoCantTell, null, true,
+      a.fpJockey === 'Yes' ? ui.inset(html`<div style="max-width:320px;">${ui.box('fpJockeyName', 'Jockey pump', 'e.g. JP-1', true)}</div>${ui.note('This fire pump’s procedure shuts ' + jp + ' down first. Saved as Tied To: Shut Down — ' + jp + '; pick Shut Down & LOTO on the unit when the work needs it locked out too. It is offered next on Save & New as a Fire Jockey Pump, tied back to this fire pump.')}`) : '')}`;
+  },
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'fpDriver', FP_DRIVERS);
+    putSheetAnswer(ans, 'fpFeeds', DATA.yesNoCantTell);
+    putSheetAnswer(ans, 'fpJockey', DATA.yesNoCantTell);
+    putSheetNames(ans, 'fpJockeyName');
+    return finishGroup1Sheet();
+  }
+};
+// The fire pump's first Electrical row (its template's), not the one this sheet adds
+function firePumpFeedRow() { return sources.find(s => s && isElectricalSource(s) && !s._sheetRow) || null; }
+
+// The jockey pump (type Fire Jockey Pump). Decided 2026-12-13: with the jockey
+// locked out its own procedure deals with the fire pump — Tied To Shut Down.
+const JK_WORDS = { 'Yes': 'This fire pump', 'No': 'No fire pump here' };
+const JOCKEY_SHEET = {
+  id: 'jockey-sheet', overlayId: 'unitSheetOverlay', prefix: 'js', title: 'About this jockey pump', kind: 'jockey',
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: ['jkFire', 'jkFirePump'],
+  answered: a => !!a.jkFire && (a.jkFire !== 'Yes' || !!firstName(a.jkFirePump)),
+  body: (a, ui) => {
+    const me = sheetUnitName('this pump'), fp = firstName(a.jkFirePump) || 'the fire pump';
+    return html`
+    ${ui.row('jkFire', 'Which fire pump does it hold pressure for?', 'The large fire pump on the same sprinkler main, usually in the same room. Its controller starts it when the main’s pressure drops.', DATA.yesNoCantTell, JK_WORDS, true,
+      a.jkFire === 'Yes' ? ui.inset(html`<div style="max-width:320px;">${ui.box('jkFirePump', 'Fire pump', 'e.g. FP-1', true)}</div>${ui.note('With ' + me + ' locked out, the sprinkler main bleeds down until ' + fp + ' starts on its own. So this pump’s procedure shuts ' + fp + ' down first and starts it again at the end. Saved as Tied To: Shut Down — ' + fp + '.')}`) : '')}`;
+  },
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'jkFire', DATA.yesNoCantTell);
+    putSheetNames(ans, 'jkFirePump');
+    return finishGroup1Sheet();
+  }
+};
+
+// The mini split and the condensing unit: only the feed the template misses.
+// No ties: neither side needs the other shut down for its own lockout.
+const MS_INDOOR = ['Through the outdoor unit', 'Its own breaker', 'Can\'t tell'];
+const MS_INDOOR_V = ['120V', '208V', '240V'];
+const MINI_SPLIT_SHEET = {
+  id: 'mini-split-sheet', overlayId: 'unitSheetOverlay', prefix: 'ms', title: 'About this mini split', kind: 'miniSplit',
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: ['msIndoor', 'msIndoorV'],
+  start: (a) => { if (!a.msIndoorV) a.msIndoorV = unitFeedVoltage(MS_INDOOR_V); },
+  answered: a => !!a.msIndoor,
+  body: (a, ui) => html`
+    ${ui.row('msIndoor', 'How is the indoor unit powered?', 'Most ductless indoor units are powered through the cable from the outdoor unit, so the outdoor disconnect kills both. Some have their own breaker or a switch at the head.', MS_INDOOR, null, true,
+      a.msIndoor === 'Its own breaker' ? ui.inset(html`${ui.row('msIndoorV', 'Its voltage', '', feedVoltages(MS_INDOOR_V), null, true)}${ui.note('Adds Electrical ' + (a.msIndoorV || '208V') + ' · Breaker, Detail Indoor unit.')}`) : '')}`,
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'msIndoor', MS_INDOOR);
+    if (unitAnswers.msIndoor === 'Its own breaker') putSheetAnswer(ans, 'msIndoorV', feedVoltages(MS_INDOOR_V)); else delete unitAnswers.msIndoorV;
+    return finishGroup1Sheet();
+  }
+};
+const CU_SERVES = ['Air handler', 'Walk-in', 'Can\'t tell'];
+const CU_SERVES_WORDS = { 'Air handler': 'An air handler’s coil', 'Walk-in': 'A walk-in cooler or freezer' };
+const CU_EVAP_V = ['120V', '208V', '240V'];
+const COND_UNIT_SHEET = {
+  id: 'cond-unit-sheet', overlayId: 'unitSheetOverlay', prefix: 'cu', title: 'About this condensing unit', kind: 'condUnit',
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: ['cuServes', 'cuEvap', 'cuEvapV'],
+  start: (a) => { if (!a.cuEvapV) a.cuEvapV = unitFeedVoltage(CU_EVAP_V); },
+  answered: a => !!a.cuServes && (a.cuServes !== 'Walk-in' || !!a.cuEvap),
+  body: (a, ui) => html`
+    ${ui.row('cuServes', 'What does it serve?', 'Follow the refrigerant lines from this unit.', CU_SERVES, CU_SERVES_WORDS, a.cuServes !== 'Walk-in')}
+    ${a.cuServes === 'Walk-in' ? ui.row('cuEvap', 'Evaporator on its own breaker?', 'The coil inside the box has fans and usually electric defrost heaters, often fed from a different breaker than this unit.', DATA.yesNoCantTell, null, true,
+      a.cuEvap === 'Yes' ? ui.inset(html`${ui.row('cuEvapV', 'Its voltage', '', feedVoltages(CU_EVAP_V), null, true)}${ui.note('Adds Electrical ' + (a.cuEvapV || '208V') + ' · Breaker, Detail Walk-in evaporator.')}`) : '') : ''}`,
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'cuServes', CU_SERVES);
+    putSheetAnswer(ans, 'cuEvap', DATA.yesNoCantTell);
+    if (unitAnswers.cuServes === 'Walk-in' && unitAnswers.cuEvap === 'Yes') putSheetAnswer(ans, 'cuEvapV', feedVoltages(CU_EVAP_V)); else delete unitAnswers.cuEvapV;
+    return finishGroup1Sheet();
+  }
+};
+
+// The chilled water / condenser water pump (types CHW Pump, Condenser Water
+// Pump): the chiller sheet's other half. One chiller only: Tied To Shut Down
+// the chiller (wilkins' 11-26 rule, both ways). Shared valves: Shut Down & LOTO
+// the chiller and the other pumps (no water-side system template). A pump the
+// chiller or the tower started comes in answered and isn't asked.
+const CP_SERVES = ['One chiller only', 'Shared header', 'Can\'t tell'];
+const CP_KEYS = ['cpServes', 'cpChiller', 'cpIsolation', 'cpOtherPumps'];
+function cpChillerName(a) { return (a && a.cpServes === 'One chiller only' && firstName(a.cpChiller)) || ''; }
+const CHW_PUMP_SHEET = {
+  id: 'chw-pump-sheet', overlayId: 'unitSheetOverlay', prefix: 'cp', title: 'About this pump', kind: 'chwPump',
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: CP_KEYS,
+  answered: a => !!a.cpServes && (a.cpServes !== 'One chiller only' || !!cpChillerName(a)),
+  body: (a, ui) => {
+    const ch = cpChillerName(a), chw = ch || 'the chiller';
+    return html`
+    ${ui.row('cpServes', 'Does it serve one chiller only?', 'Follow its piping: a pump that runs only with one chiller (a dedicated primary or condenser pump), or one feeding a header that serves several chillers?', CP_SERVES, null, false,
+      a.cpServes === 'One chiller only' ? ui.inset(html`<div style="max-width:320px;">${ui.box('cpChiller', 'Chiller', 'e.g. CHLR-1', true)}</div>${ui.note('Pick it from the saved units or type its tag.')}`) : '')}
+    ${ui.row('cpIsolation', 'Can it be locked out on its own?', 'Its own suction and discharge valves, so it can be closed off while the other pumps keep running.', HHW_ISOLATION, null, true,
+      a.cpIsolation === 'Shared valves' ? ui.inset(html`<div style="max-width:420px;">${ui.box('cpOtherPumps', 'Other pumps on these valves', 'e.g. CHWP-2; CHWP-3')}</div>
+        ${ui.note('Tied To: Shut Down & LOTO — ' + (ch ? ch + ' and ' : '') + 'the other pumps, which are locked out with this one.')}`)
+      : a.cpServes === 'One chiller only' ? ui.inset(ui.note('This pump’s procedure shuts ' + chw + ' down first, and ' + chw + '’s shuts this pump down first. Saved as Tied To: Shut Down — ' + chw + '.')) : '')}`;
+  },
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'cpServes', CP_SERVES);
+    putSheetNames(ans, 'cpChiller');
+    putSheetAnswer(ans, 'cpIsolation', HHW_ISOLATION);
+    putSheetNames(ans, 'cpOtherPumps');
+    return finishGroup1Sheet();
+  }
+};
+
+// The cooling tower (template Cooling Tower). Fans → the Kinetic row's Qty; a
+// drive → the Electrical row a VFD (Drives Together? with two fans or more, as
+// on an air handler); a basin heater → its own Electrical row; one chiller →
+// Tied To Shut Down the chiller and its condenser water pump, one way only (the
+// chiller's own lockout doesn't need the tower off). The pump is offered next.
+const CT_FANS = ['1', '2', '3', '4 or more'];
+const CT_FAN_COUNT = { '1': 1, '2': 2, '3': 3, '4 or more': 4 };
+const CT_DRIVE_WORDS = { 'Yes': 'Yes, a drive' };
+const CT_BASIN_V = ['208V', '240V', '480V'];
+const CT_SERVES = CP_SERVES;
+const TOWER_SHEET = {
+  id: 'tower-sheet', overlayId: 'unitSheetOverlay', prefix: 'ts', title: 'About this cooling tower', kind: 'tower',
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: ['ctFans', 'ctDrive', 'ctBasin', 'ctBasinV', 'ctServes', 'ctChiller', 'ctCwPump'],
+  start: (a) => { if (!a.ctBasinV) a.ctBasinV = unitFeedVoltage(CT_BASIN_V); },
+  answered: a => !!a.ctFans && !!a.ctDrive && !!a.ctBasin && !!a.ctServes,
+  body: (a, ui) => {
+    const n = CT_FAN_COUNT[a.ctFans] || 0;
+    const pumps = uniqueNames(splitTiedNames(a.ctCwPump));
+    const names = [firstName(a.ctChiller)].concat(pumps).filter(Boolean);
+    const pump = pumps.join(' and ');
+    return html`
+    ${ui.row('ctFans', 'How many fans?', 'Usually one per cell. Each fan is blocked before work on the fan or its drive.', CT_FANS, null, false,
+      n ? ui.inset(ui.note('Kinetic At Fan Assembly becomes Qty ' + n + '.' + (a.ctFans === '4 or more' ? ' Raise it on the row if there are more.' : ''))) : '')}
+    ${ui.row('ctDrive', 'Drive on the fans?', 'Marked VFD or AFD, in a cabinet near the tower or in the electrical room. No drive = a starter or a plain disconnect.', DATA.yesNoCantTell, CT_DRIVE_WORDS, false,
+      a.ctDrive === 'Yes' ? ui.inset(ui.note('The Electrical row becomes a VFD.' + (n > 1 ? ' With ' + n + ' fans, Drives Together? asks one drive or one each, as on an air handler.' : '') + ' Save & New asks the drive’s feeder, as on any VFD.')) : '')}
+    ${ui.row('ctBasin', 'Basin heater on its own breaker?', 'An electric heater in the cold-water basin with its own contactor box, often fed from another panel than the fans.', DATA.yesNoCantTell, null, false,
+      a.ctBasin === 'Yes' ? ui.inset(html`${ui.row('ctBasinV', 'Its voltage', '', feedVoltages(CT_BASIN_V), null, true)}${ui.note('Adds Electrical ' + (a.ctBasinV || '208V') + ' · Breaker, Detail Basin heater.')}`) : '')}
+    ${ui.row('ctServes', 'Serves one chiller only?', 'Piped to one chiller’s condenser, not to a common condenser water header.', CT_SERVES, null, true,
+      a.ctServes === 'One chiller only' ? ui.inset(html`<div style="display:flex;flex-wrap:wrap;gap:12px;">${ui.box('ctChiller', 'Chiller', 'e.g. CHLR-2', true)}${ui.box('ctCwPump', 'Its condenser water pump', 'e.g. CWP-2', true)}</div>
+        ${ui.note('Closing this tower’s valves with them running trips the chiller and deadheads the pump, so its procedure shuts them down first.' + (names.length ? ' Saved as Tied To: Shut Down — ' + names.join('; ') + '.' : '') + (pump ? ' ' + pump + (pumps.length > 1 ? ' are' : ' is') + ' offered next on Save & New.' : ''))}`) : '')}`;
+  },
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'ctFans', CT_FANS);
+    putSheetAnswer(ans, 'ctDrive', DATA.yesNoCantTell);
+    putSheetAnswer(ans, 'ctBasin', DATA.yesNoCantTell);
+    if (unitAnswers.ctBasin === 'Yes') putSheetAnswer(ans, 'ctBasinV', feedVoltages(CT_BASIN_V)); else delete unitAnswers.ctBasinV;
+    putSheetAnswer(ans, 'ctServes', CT_SERVES);
+    putSheetNames(ans, 'ctChiller');
+    putSheetNames(ans, 'ctCwPump');
+    const out = finishGroup1Sheet();
+    maybeAskTowerDrivesTogether();
+    return out;
+  }
+};
+// The tower's own Electrical row (its template's)
+function towerElectricalRows() { return sources.filter(isAutoElectricalRow); }
+// A drive on two fans or more, on the template's one Electrical line: together on
+// one line (Qty n) or a line each, as an AHU's drives (build 148)
+function maybeAskTowerDrivesTogether() {
+  const n = CT_FAN_COUNT[unitAnswers.ctFans] || 0, rows = towerElectricalRows();
+  if (unitAnswers.ctDrive !== 'Yes' || n < 2 || rows.length !== 1 || sourceQty(rows[0]) !== 1 || !isDriveDevice(rows[0].deviceType)) return false;
+  promptDrivesTogether(n, { fans: 'The fans stay on one Kinetic row, Quantity ' + n + '.' });
+  return true;
+}
+
+// The hot water boiler (template Boiler - Natural Gas - HHW). Its own pump: ties
+// both ways, as the chiller's (it never fires with no water moving); the pump is
+// offered next as a Heating HW Pump, "Feeds a heat exchanger?" answered No and
+// Tied To the boiler (hhwBoiler). Steam boilers aren't asked: the Large Steam
+// Boiler has its own questions.
+const BL_PUMP = ['Its own', 'Only system pumps', 'Can\'t tell'];
+const BL_BLOWER_V = ['208V', '240V', '480V'];
+const BOILER_SHEET = {
+  id: 'boiler-sheet', overlayId: 'unitSheetOverlay', prefix: 'bs', title: 'About this boiler', kind: 'hwBoiler',
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: ['blPump', 'blPumpName', 'blBlower', 'blBlowerV'],
+  start: (a) => { if (!a.blBlowerV) a.blBlowerV = '208V'; },
+  answered: a => !!a.blPump && !!a.blBlower,
+  body: (a, ui) => {
+    const pump = firstName(a.blPumpName) || 'the pump';
+    return html`
+    ${ui.row('blPump', 'Its own boiler pump?', 'A pump that runs only with this boiler, usually on its own pipe between the boiler and the header. The building’s system pumps on the main header aren’t its own.', BL_PUMP, null, false,
+      a.blPump === 'Its own' ? ui.inset(html`<div style="max-width:320px;">${ui.box('blPumpName', 'Boiler pump', 'e.g. HWP-B1', true)}</div>${ui.note('This boiler’s procedure shuts ' + pump + ' down first, and the pump’s shuts this boiler down first, so it never fires with no water moving. Saved as Tied To: Shut Down — ' + pump + '. It is offered next on Save & New.')}`) : '')}
+    ${ui.row('blBlower', 'Burner blower on its own feed?', 'A larger burner’s blower motor can be fed at 208V or 480V apart from the 120V controls. Look for a second disconnect on or near the burner.', DATA.yesNoCantTell, null, true,
+      a.blBlower === 'Yes' ? ui.inset(html`${ui.row('blBlowerV', 'Its voltage', '', feedVoltages(BL_BLOWER_V), null, true)}${ui.note('Adds Electrical ' + (a.blBlowerV || '208V') + ' · Disconnect, Detail Burner blower.')}`) : '')}`;
+  },
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'blPump', BL_PUMP);
+    putSheetNames(ans, 'blPumpName');
+    putSheetAnswer(ans, 'blBlower', DATA.yesNoCantTell);
+    if (unitAnswers.blBlower === 'Yes') putSheetAnswer(ans, 'blBlowerV', feedVoltages(BL_BLOWER_V)); else delete unitAnswers.blBlowerV;
+    return finishGroup1Sheet();
+  }
+};
+
+// The feedwater pump (template Feedwater Pump): the HHW pump's "only pump"
+// question, for a boiler. One boiler and no standby: Tied To Shut Down the
+// boiler (it must not keep firing with its feed stopped).
+const FW_SERVES = ['One boiler only', 'Common header', 'Can\'t tell'];
+function fwBoilerName(a) { return (a && a.fwServes === 'One boiler only' && firstName(a.fwBoiler)) || ''; }
+const FEEDWATER_SHEET = {
+  id: 'feedwater-sheet', overlayId: 'unitSheetOverlay', prefix: 'fw', title: 'About this feedwater pump', kind: 'feedPump',
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: ['fwServes', 'fwBoiler', 'fwOnly'],
+  answered: a => !!a.fwServes && (a.fwServes !== 'One boiler only' || (!!fwBoilerName(a) && !!a.fwOnly)),
+  body: (a, ui) => {
+    const one = a.fwServes === 'One boiler only', blr = fwBoilerName(a) || 'the boiler';
+    return html`
+    ${ui.row('fwServes', 'Does it feed one boiler only?', 'Follow its discharge to a boiler’s feedwater valve. A pump on a common header that feeds several boilers doesn’t.', FW_SERVES, null, !one,
+      one ? ui.inset(html`<div style="max-width:320px;">${ui.box('fwBoiler', 'Boiler', 'e.g. BLR-1', true)}</div>${ui.note('Pick it from the saved units or type its tag.')}`) : '')}
+    ${one ? ui.row('fwOnly', 'Is it the only feed pump on ' + blr + '?', 'No = a standby pump keeps ' + blr + ' fed while this one is off.', DATA.yesNoCantTell, HHW_ONLY_WORDS, true,
+      a.fwOnly === 'Yes' ? ui.inset(ui.note('Stopping this pump starves ' + blr + ', and its low-water cutoff trips the burner. This pump’s procedure shuts ' + blr + ' down first. Saved as Tied To: Shut Down — ' + blr + '.')) : '') : ''}`;
+  },
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'fwServes', FW_SERVES);
+    putSheetNames(ans, 'fwBoiler');
+    putSheetAnswer(ans, 'fwOnly', DATA.yesNoCantTell);
+    return finishGroup1Sheet();
+  }
+};
+
+// The DA tank (template DA Tank): its feed pumps, Tied To Shut Down — loto-web's
+// DA Tank procedure already shuts them down first and starts them last — and
+// offered next as Feedwater Pumps; the make-up water line, DW In.
+const FEEDWATER_PUMP_TYPE = 'Feedwater Pump';
+const DA_TANK_SHEET = {
+  id: 'da-tank-sheet', overlayId: 'unitSheetOverlay', prefix: 'da', title: 'About this DA tank', kind: 'daTank',
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: ['daPumps', 'daPumpNames', 'daMakeup'],
+  lists: { daPumpNames: { min: 2, max: 6 } },
+  answered: a => !!a.daPumps && !!a.daMakeup,
+  body: (a, ui) => {
+    const pumps = uniqueNames(sheetList(a.daPumpNames, 0));
+    return html`
+    ${ui.row('daPumps', 'Feed pumps that draw from it?', 'The boiler feedwater pumps under or beside the tank. Closing the tank off starves them.', DATA.yesNoCantTell, null, false,
+      a.daPumps === 'Yes' ? ui.inset(html`${ui.names('daPumpNames', 'Pump', 'e.g. FWP-1')}${ui.note('The DA tank’s procedure shuts them down first and starts them last.' + (pumps.length ? ' Saved as Tied To: Shut Down — ' + pumps.join('; ') + '.' : '') + ' They’re offered next on Save & New.')}`) : '')}
+    ${ui.row('daMakeup', 'Make-up water line into the tank?', 'Cold water piped in through a level control valve, usually on top of the tank.', DATA.yesNoCantTell, null, true,
+      a.daMakeup === 'Yes' ? ui.inset(ui.note('Adds DW In · Gate Valve.')) : '')}`;
+  },
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'daPumps', DATA.yesNoCantTell);
+    putSheetNames(ans, 'daPumpNames');
+    putSheetAnswer(ans, 'daMakeup', DATA.yesNoCantTell);
+    return finishGroup1Sheet();
+  }
+};
+
+// The plate heat exchanger (template Heat Exchanger - CHW/Glycol): the steam heat
+// exchanger's pump questions and keys (hxPumps, hxPumpNames, hxIsolation), with
+// no One system… (that template is steam only). loto-web prints this template
+// on its Heat Exchanger procedure, so its tied-pump rule applies: the pumps
+// start after the inlet valves open. Its rows stay CHW In and Out (decided
+// 2026-12-13); its pumps are not offered next (which pump type is the tech's).
+const PLATE_HX_SHEET = {
+  id: 'plate-hx-sheet', overlayId: 'unitSheetOverlay', prefix: 'ph', title: 'About this heat exchanger', kind: 'plateHx',
+  intro: 'Tap what you see. You can change any answer later on the unit.',
+  keys: HX_KEYS,
+  lists: { hxPumpNames: { min: 2, max: 6 } },
+  answered: a => hxAnswered(a),
+  body: (a, ui) => {
+    const me = sheetUnitName('This exchanger');
+    const pumps = uniqueNames(sheetList(a.hxPumpNames, 0));
+    const them = pumps.length ? pumps.join(' and ') : 'its pumps';
+    return html`
+    ${ui.row('hxPumps', 'Pumps that move water through it?', 'The pumps on either side that run only to push water through this exchanger.', HX_PUMPS, null, false,
+      a.hxPumps === 'Yes' ? ui.inset(ui.names('hxPumpNames', 'Pump', 'e.g. CHWP-3')) : '')}
+    ${ui.row('hxIsolation', 'Can each pump be locked out on its own?', 'Each pump has its own suction and discharge valves.', HHW_ISOLATION, null, true,
+      a.hxPumps === 'Yes' && a.hxIsolation === 'Its own valves' ? ui.inset(ui.note(me + '’s procedure shuts ' + them + ' down first, and starts them after its inlet valves are open again, so they never pump against closed valves. Saved as Tied To: Shut Down.'))
+      : a.hxPumps === 'Yes' && a.hxIsolation === 'Shared valves' ? ui.inset(ui.note('Locked out with it: Tied To Shut Down & LOTO — ' + them + '.')) : '')}`;
+  },
+  apply: (ans) => {
+    if (!ans) return 'cancel';
+    putSheetAnswer(ans, 'hxPumps', HX_PUMPS);
+    putSheetNames(ans, 'hxPumpNames');
+    putSheetAnswer(ans, 'hxIsolation', HHW_ISOLATION);
+    return finishGroup1Sheet();
+  }
+};
+
+const GROUP1_SHEETS = [GENERATOR_SHEET, FIRE_PUMP_SHEET, JOCKEY_SHEET, MINI_SPLIT_SHEET, COND_UNIT_SHEET, CHW_PUMP_SHEET,
+  TOWER_SHEET, BOILER_SHEET, FEEDWATER_SHEET, DA_TANK_SHEET, PLATE_HX_SHEET];
+// The answers whose box picks move rows, Tied To or both (setUnitAnswer)
+const GROUP1_KEYS = new Set(GROUP1_SHEETS.flatMap(s => s.keys).concat(['hhwBoiler']));
+function finishGroup1Sheet() {
+  syncAnswerRows();
+  settleAfterSheet();
+  return 'done';
+}
+// The rows the answers stand for, on the form's unit. True when one changed.
+// `key`: the box answer that changed (none from a sheet or after a template).
+// A tower's drive answer is applied only then or when ctDrive itself changed
+// (build 183 review): applied on every box pick it turned a drive row the tech
+// had set back to Disconnect into a VFD again, as the chiller's never does.
+function syncAnswerRows(key) {
+  const k = unitKinds(getEquipType(), getTemplate(), sources), a = unitAnswers;
+  let changed = false;
+  const sync = (tag, want, dupe, at) => { if (syncSheetRow(tag, want, dupe, at)) changed = true; };
+  // a feed's voltage as answered; a Yes picked in the box records the voltage
+  // its row is made at (build 183 review: the box said Not answered)
+  const volt = (vk, list) => { if (!feedVoltages(list).includes(a[vk])) a[vk] = unitFeedVoltage(list); return a[vk]; };
+  if (k.generator) {
+    const sets = genBatterySets(a), bv = GEN_BATTERY_V.includes(a.genBatteryV) ? a.genBatteryV : '24V';
+    sync('genBattery', sets ? { energySource: 'Battery ' + bv + ' DC', deviceType: 'Bag', quantity: sets, location: 'On Equipment', verification: 'Controls' } : null,
+      s => /^Battery\b/.test(s.energySource || ''), 'electrical');
+    sync('genCharger', a.genCharger === 'Yes' ? sheetFeedRow('120V', 'Breaker', 'Battery charger') : null, hasDetail(/charger/i), 'electrical');
+    sync('genHeater', a.genHeater === 'Yes' ? sheetFeedRow(volt('genHeaterV', GEN_HEATER_V), 'Breaker', 'Block heater') : null, hasDetail(/heater/i), 'electrical');
+    const fuel = GEN_FUEL_ROWS[a.genFuel];
+    sync('genFuel', fuel ? { energySource: fuel, deviceType: 'Ball Valve', location: GEN_FUEL_LOCATION, verification: 'Controls' } : null,
+      s => /^(Fuel Oil In|Natural Gas|Propane)\b/.test(s.energySource || ''));
+  }
+  if (k.firePump) {
+    const first = firePumpFeedRow(), two = a.fpFeeds === 'Yes' && !!first;
+    const i = sources.indexOf(first);
+    if (two && !String(first.location || '').trim() && sheetRowUntouched(first, i)) { first.location = FP_NORMAL_FEED; first._fpNormal = true; changed = true; }
+    if (!two && first && first._fpNormal && first.location === FP_NORMAL_FEED && sheetRowUntouched(first, i)) { first.location = ''; delete first._fpNormal; changed = true; }
+    sync('fpEmergency', two ? { energySource: first.energySource, deviceType: first.deviceType || '', location: FP_EMERGENCY_FEED } : null,
+      s => isElectricalSource(s) && /emergency/i.test(String(s.location || '')), 'electrical');
+  }
+  if (k.miniSplit) sync('msIndoor', a.msIndoor === 'Its own breaker' ? sheetFeedRow(volt('msIndoorV', MS_INDOOR_V), 'Breaker', 'Indoor unit') : null, hasDetail(/indoor/i), 'electrical');
+  if (k.condUnit) sync('cuEvap', a.cuServes === 'Walk-in' && a.cuEvap === 'Yes' ? sheetFeedRow(volt('cuEvapV', CU_EVAP_V), 'Breaker', 'Walk-in evaporator') : null, hasDetail(/evap/i), 'electrical');
+  if (k.tower) {
+    if ((!key || key === 'ctDrive') && applyDriveAnswer(towerElectricalRows(), a.ctDrive)) changed = true;
+    // the fans' Quantity only on a Kinetic row nobody has touched (build 183
+    // review): a photographed one keeps its Quantity and the marks placed for it
+    const ki = sources.findIndex(s => s && s.auto && /^Kinetic\b/.test(s.energySource || ''));
+    const kin = ki >= 0 ? sources[ki] : null;
+    const n = CT_FAN_COUNT[a.ctFans] || 1;
+    if (kin && sheetRowUntouched(kin, ki) && sourceQty(kin) === (kin._towerFans || 1) && sourceQty(kin) !== n) {
+      kin.quantity = n;
+      if (n > 1) kin._towerFans = n; else delete kin._towerFans;
+      changed = true;
+    }
+    sync('ctBasin', a.ctBasin === 'Yes' ? sheetFeedRow(volt('ctBasinV', CT_BASIN_V), 'Breaker', 'Basin heater') : null, hasDetail(/basin/i), 'electrical');
+  }
+  if (k.hwBoiler) sync('blBlower', a.blBlower === 'Yes' ? sheetFeedRow(volt('blBlowerV', BL_BLOWER_V), 'Disconnect', 'Burner blower') : null, hasDetail(/blower/i), 'electrical');
+  if (k.daTank) sync('daMakeup', a.daMakeup === 'Yes' ? { energySource: 'DW In', deviceType: 'Gate Valve' } : null, s => s.energySource === 'DW In');
+  if (changed) renderSources();
+  return changed;
+}
+// The sheet a unit's kind asks once its template's rows are in (not the
+// generator's: its type's voltage asks it)
+function group1SheetFor(k) { return GROUP1_SHEETS.find(s => k[s.kind] && !s.fromType) || null; }
+
 // What a template asks once its rows are in (afterTemplateVoltage): a Heating
 // HW Pump's sheet, a steam heat exchanger's, a system's heat exchanger tag. A
 // sheet whose answers are all in (a pump started from its heat exchanger) is
@@ -7361,6 +8051,12 @@ function maybeAskUnitSheet() {
   if (k.hhwSystem) { noteSystemHx(); return null; }
   if (k.hhwPump && !hhwPumpAnswered(unitAnswers)) return askHhwPumpSheet();
   if (k.hxSteam && !hxAnswered(unitAnswers)) return askHxSheet();
+  const g1 = group1SheetFor(k);   // build 183
+  if (g1 && !g1.answered(unitAnswers)) return openUnitSheet(g1);
+  // build 183 review: a template put on again (picked again, or confirmed after
+  // the generator's sheet) rebuilt the rows without the ones the answers stand
+  // for, and an answered sheet isn't asked again: they come back from the answers
+  if (g1 || k.generator) { syncAnswerRows(); syncAppTiedTo(); }
   return null;
 }
 
@@ -7379,7 +8075,16 @@ const PUMPS_DISMISSED_KEY = 'loto_pumps_dismissed';
 function ownPumpsOf(entry) {
   if (!entry) return [];
   const k = unitKinds(entry.equipType, entry.template, entry.sources), a = entry.unitAnswers || {};
-  const list = k.chiller ? chillerPumpList(a) : k.hxSteam ? hxPumpList(a) : [];
+  const named = (text, type) => uniqueNames(splitTiedNames(text)).map(name => ({ name, type }));
+  const list = k.chiller ? chillerPumpList(a) : k.hxSteam ? hxPumpList(a)
+    // build 183: a fire pump's jockey, a generator's day tank, a tower's condenser
+    // water pump, a boiler's own pump, a DA tank's feed pumps
+    : k.firePump ? (a.fpJockey === 'Yes' ? named(a.fpJockeyName, FIRE_JOCKEY_TYPE) : [])
+    : k.generator ? (a.genDayTank === 'Yes' ? named(a.genDayTankName, 'Day Tank') : [])
+    : k.tower ? (a.ctServes === 'One chiller only' ? named(a.ctCwPump, CHILLER_CW_PUMP_TYPE) : [])
+    : k.hwBoiler ? (a.blPump === 'Its own' ? named(a.blPumpName, HHW_PUMP_TYPE) : [])
+    : k.daTank ? (a.daPumps === 'Yes' ? named(a.daPumpNames, FEEDWATER_PUMP_TYPE) : [])
+    : [];
   return list.filter(p => !samePumpName(p.name, entry.equipName));
 }
 function dismissedPumpKeys() {
@@ -7395,6 +8100,11 @@ function pumpsStillToCapture(owner) {
   const gone = dismissedPumpKeys();
   return pumps.filter(p => !saved.has(normPumpName(p.name)) && !gone.has(pumpKey(owner.id, p.name)));
 }
+// What a unit of its own is called (build 183: a generator's day tank, a fire pump's jockey)
+function ownUnitNoun(type, many) {
+  const one = type === 'Day Tank' ? 'day tank' : type === FIRE_JOCKEY_TYPE ? 'jockey pump' : 'pump';
+  return many ? one + 's' : one;
+}
 function dismissOwnPump(ownerId, name) {
   const keys = dismissedPumpKeys();
   keys.add(pumpKey(ownerId, name));
@@ -7406,12 +8116,19 @@ function offerOwnPumps(entry) {
   const left = pumpsStillToCapture(entry);
   if (!left.length) return Promise.resolve(null);
   const me = entry.equipName || 'the unit';
-  const hx = unitKinds(entry.equipType, entry.template, entry.sources).hxSteam;
+  const k = unitKinds(entry.equipType, entry.template, entry.sources);
+  // build 183: a day tank or a jockey pump is named as what it is; a day tank and
+  // a DA tank's feed pumps open without a tie (their own sheets ask theirs)
+  const many = left.length > 1;
+  const kind = left.every(p => p.type === left[0].type) ? left[0].type : '';
+  const what = ownUnitNoun(kind, many), them = many ? 'them' : 'it';
+  const untied = k.generator || k.daTank;
   return askChoice({
     id: 'pumps-next', defaultValue: 'later',
-    title: html`Capture ${me}’s pumps next?`,
-    html: hx ? html`${me} has pumps of its own. Start one now: it opens with its type, template, building, room and its pump answers filled in. Later keeps them under Still to capture on the Saved list.`
-      : html`${me} has its own pumps. Start one now: it opens with its type, building, room and Tied To filled in. Later keeps them under Still to capture on the Saved list.`,
+    title: html`Capture ${me}’s ${what} next?`,
+    html: k.hxSteam ? html`${me} has pumps of its own. Start one now: it opens with its type, template, building, room and its pump answers filled in. Later keeps them under Still to capture on the Saved list.`
+      : untied ? html`Start ${many ? 'one' : 'it'} now: it opens with its type, building and room filled in. Later keeps ${them} under Still to capture on the Saved list.`
+      : html`${me} has its own ${what}. Start ${many ? 'one' : 'it'} now: it opens with its type, building, room and Tied To filled in. Later keeps ${them} under Still to capture on the Saved list.`,
     choices: left.map((p, n) => ({ value: 'pump' + n, label: p.name + ' · ' + p.type, primary: true }))
       .concat([{ value: 'later', label: 'Later' }])
   }).then(v => {
@@ -7452,9 +8169,21 @@ function startOwnPump(ownerId, name) {
     syncAppTiedTo();
     renderUnitQuestions(true);
   } else {
-    document.getElementById('equipTiedTo').value = 'Shut Down';
-    document.getElementById('tiedToNameGroup').style.display = 'flex';
-    setTiedToNames(me);
+    // build 183: the new unit's own answers say whose it is, and Tied To follows
+    // them (syncAppTiedTo): a chiller's pump "One chiller only", a tower's
+    // condenser water pump its chiller, a fire pump's jockey this fire pump, a
+    // boiler's pump this boiler. A day tank and a DA tank's feed pumps take none.
+    const ok = unitKinds(owner.equipType, owner.template, owner.sources), oa = owner.unitAnswers || {};
+    const chiller = ok.chiller ? me : ok.tower ? firstName(oa.ctChiller) : '';
+    if (chiller && unitKinds(getEquipType(), getTemplate(), sources).chwPump) { unitAnswers.cpServes = 'One chiller only'; unitAnswers.cpChiller = chiller; }
+    else if (ok.chiller) {   // a type the chiller sheet doesn't cover: Tied To as build 177
+      document.getElementById('equipTiedTo').value = 'Shut Down';
+      setTiedToNames(me);
+    }
+    if (ok.firePump) { unitAnswers.jkFire = 'Yes'; unitAnswers.jkFirePump = me; }
+    if (ok.hwBoiler) { unitAnswers.hhwFeedsHx = 'No'; unitAnswers.hhwBoiler = me; }
+    syncAppTiedTo();
+    renderUnitQuestions(true);
   }
   autoSaveCurrent();
   const tie = document.getElementById('equipTiedTo').value;
@@ -7470,7 +8199,7 @@ function stillToCaptureHtml(inView) {
     <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:6px;">Still to capture</div>
     ${rows.map(({ ch, p }) => html`<div class="capture-row" style="display:flex;align-items:center;gap:10px;padding:6px 0;flex-wrap:wrap;">
       <div style="flex:1 1 220px;min-width:0;"><div class="capture-name" style="font-weight:600;">${p.name} · ${p.type}</div>
-        <div style="font-size:12px;color:var(--text-dim);">${ch.equipName || 'A unit'}’s ${unitKinds(ch.equipType, ch.template, ch.sources).chiller ? 'own ' : ''}pump · clears once a unit named ${p.name} is saved</div></div>
+        <div style="font-size:12px;color:var(--text-dim);">${ch.equipName || 'A unit'}’s ${unitKinds(ch.equipType, ch.template, ch.sources).chiller ? 'own ' : ''}${ownUnitNoun(p.type)} · clears once a unit named ${p.name} is saved</div></div>
       <button type="button" class="btn btn-sm btn-outline" onclick="dismissOwnPump(${jsArg(ch.id)},${jsArg(p.name)})" style="min-height:40px;">Dismiss</button>
       <button type="button" class="btn btn-sm btn-primary" onclick="startOwnPump(${jsArg(ch.id)},${jsArg(p.name)})" style="min-height:40px;">Start</button>
     </div>`)}
@@ -7479,6 +8208,7 @@ function stillToCaptureHtml(inView) {
 function afterTypeVoltage(equipType, added) {
   if (equipType === 'ATS') return askAtsFeeds(added.filter(s => s && s.deviceType === 'Breaker'));
   if (equipType === 'Chiller') return askChillerSheet();
+  if (equipType === 'Generator') return openUnitSheet(GENERATOR_SHEET);   // build 183
   return Promise.resolve(null);
 }
 // "Other voltage\u2026" (build 118): loto-web needs a voltage (the Section 1
@@ -9900,7 +10630,10 @@ function closeElectricalCountPrompt() {
   if (o) o.remove();
 }
 // The template's own Electrical row(s): what the voltage and count prompts set.
-function isAutoElectricalRow(s) { return !!s && !!s.auto && /^Electrical(?:\s|$)/.test(s.energySource || ''); }
+// A row a sheet answer added (build 183: a block heater, a basin heater, an
+// indoor unit's breaker…) is not the template's, so the count prompt and the
+// voltage never take it for one.
+function isAutoElectricalRow(s) { return !!s && !!s.auto && !s._sheetRow && /^Electrical(?:\s|$)/.test(s.energySource || ''); }
 // An AHU's drives together (build 148, wilkins 2026-11-03): the fans' VFDs
 // often sit side by side, and then they are one line of Quantity 2, not two
 // lines. A count of 2+ on an AHU whose drive row is a VFD asks which; any other
@@ -9913,7 +10646,7 @@ function pickElectricalCount(n) {
   else if (n > 1 && /^AHU\b/.test(getTemplate()) && line && isDriveDevice(line.deviceType)) promptDrivesTogether(n);
   else applyElectricalCountChoice(n);
 }
-function promptDrivesTogether(n) {
+function promptDrivesTogether(n, opts) {
   closeElectricalCountPrompt();
   closeDrivesTogetherPrompt();
   const overlay = document.createElement('div');
@@ -9923,7 +10656,7 @@ function promptDrivesTogether(n) {
   overlay.innerHTML = html`
     <div class="dialog" style="max-width:360px;">
       <h3 style="margin:0 0 6px 0;color:var(--accent);">Drives Together?</h3>
-      <p style="margin:0 0 16px 0;color:var(--text-dim);font-size:14px;">Are the ${n} VFDs together in one place? Together puts them on one line, Quantity ${n}. The ${n} Kinetic (fan) sources stay separate either way.</p>
+      <p style="margin:0 0 16px 0;color:var(--text-dim);font-size:14px;">Are the ${n} VFDs together in one place? Together puts them on one line, Quantity ${n}. ${(opts && opts.fans) || 'The ' + n + ' Kinetic (fan) sources stay separate either way.'}</p>
       <div style="display:flex;flex-direction:column;gap:10px;">
         <button class="btn btn-primary" onclick="applyElectricalCountChoice(${n}, { together: true })" style="padding:12px;font-size:16px;">Together: 1 line, Qty ${n}</button>
         <button class="btn btn-primary" onclick="applyElectricalCountChoice(${n})" style="padding:12px;font-size:16px;">Separate: ${n} lines</button>
@@ -17378,6 +18111,12 @@ function collectSaveNotices() {
       if (a.chillerDrive === 'Yes' && !drive) notices.push('Drive on this chiller is Yes, but no Electrical row is a drive (VFD).');
       if (a.chillerDrive === 'No' && drive) notices.push('Drive on this chiller is No, but its Electrical row is a drive (VFD).');
       if (a.chillerCooling === 'Water-cooled' && !sources.some(isCondenserWaterRow)) notices.push('The chiller is water-cooled, but the unit has no Condenser Water rows.');
+    }
+    // build 183: the same on a cooling tower's fans
+    if (k.tower) {
+      const drive = sources.some(s => s && /^Electrical\b/.test(s.energySource || '') && isDriveDevice(s.deviceType));
+      if (a.ctDrive === 'Yes' && !drive) notices.push('Drive on the fans is Yes, but no Electrical row is a drive (VFD).');
+      if (a.ctDrive === 'No' && drive) notices.push('Drive on the fans is No, but an Electrical row is a drive (VFD).');
     }
     // build 178: a system's pump tag that loto-web would read as a source ID
     sources.forEach((s, i) => {
