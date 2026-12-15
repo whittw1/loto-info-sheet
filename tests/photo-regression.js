@@ -213,6 +213,7 @@
 //           warning, canary escaping sweep)
 //   T526      build 182 (wilkins 2026-12-09): only the tech's answers fold; an answer the app filled in stays open with its chip lit
 //   T544      build 185 (wilkins 2026-12-15): Export's Facility Filter offers "Whole facility — every date" (All dates + that facility)
+//   T545      build 186 (wilkins 2026-12-15): a drive's feeder questions follow the facility (off at Marion and Palo Alto: each VFD is its own procedure)
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -11565,18 +11566,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 185 (was build 122\'s): APP_BUILD and the header label say 185, the service worker\'s cache is loto-collector-v7.179, Xcode\'s CURRENT_PROJECT_VERSION is 185 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 186 (was build 122\'s): APP_BUILD and the header label say 186, the service worker\'s cache is loto-collector-v7.180, Xcode\'s CURRENT_PROJECT_VERSION is 186 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 185 && !!label && +label[1] === 185, 'the build');
+    want(APP_BUILD === 186 && !!label && +label[1] === 186, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.179', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.180', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 185;,CURRENT_PROJECT_VERSION = 185;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 186;,CURRENT_PROJECT_VERSION = 186;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -21103,6 +21104,73 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+
+  // T545 — the feeder questions follow the facility (build 186)
+  async function t545_feederQuestionsFollowTheFacility() {
+    const N = 'T545 build 186 (wilkins 2026-12-15: at some hospitals each VFD is its own procedure, "make the feeder prompts irrelevant"): at Marion and Palo Alto (and any "Palo Alto …" code) nothing asks for a drive\'s feeder — not Device = VFD, not a template\'s drives, not Save & New, not the missing-fields list — and the card shows no "Fed by" group or "No feeder yet" chip unless the unit already holds a feeder; the drive\'s own disconnect answer stays on the card; a VFD unit\'s row starts on "VFD - Upstream Breaker" there (Device VFD elsewhere); everywhere else as before; Settings → "Ask for the breaker that feeds each drive (VFD)" turns it on or off per facility (only a change is stored)';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    let hadPrefs = null; const hadCode = getHospitalCode();
+    try { hadPrefs = localStorage.getItem('loto_feeder_prefs'); localStorage.removeItem('loto_feeder_prefs'); } catch (e) {}
+    try {
+      got.defaults = ['', 'Atlanta', 'Kansas City', 'Bath', 'Marion', 'Palo Alto', 'Palo Alto - Menlo Park'].map(c => (c || 'none') + ':' + (feederPromptOn(c) ? 'on' : 'off')).join(' ');
+      want(got.defaults === 'none:on Atlanta:on Kansas City:on Bath:on Marion:off Palo Alto:off Palo Alto - Menlo Park:off', 'defaults: ' + got.defaults);
+      // Device = VFD at Marion: no question; at Atlanta: the feeder question as before
+      const pick = async (code) => {
+        setHospitalCode(code);
+        fillFormNoSources('AHU-545');
+        sources = [DRIVE({ deviceType: 'Disconnect', deviceId: 'VFD-1' })]; renderSources();
+        const asked = [];
+        await withDialogs({ choice: (o) => { asked.push(o.id); return 'cancel'; } }, async () => { handleDeviceTypeChange(0, 'VFD'); await settle(); });
+        return asked.join(',') || 'none';
+      };
+      got.marionPick = await pick('Marion');
+      got.marionCard = [!!document.getElementById('src_addfeeder_0'), String(summaryLinkChips(sources[0])).indexOf('feeder') >= 0,
+        drivesToAskAtSave().length, collectIncompleteFields({}).join(' ').indexOf('Feeder for') >= 0].join(',');
+      want(got.marionPick === 'none', 'Marion: Device = VFD asks nothing: ' + got.marionPick);
+      want(got.marionCard === 'false,false,0,false', 'Marion: no Fed by group, no chip, nothing at Save & New, no missing feeder: ' + got.marionCard);
+      want(collectIncompleteFields({}).join(' ').indexOf('Drive disconnect answer') >= 0 || collectIncompleteFields({}).join(' ').indexOf('answer') >= 0, 'the drive\'s own disconnect answer is still listed');
+      // a feeder already on the unit still shows at Marion
+      sources.push(FEEDER('Feeder: MCC-1 bkr 2 (VFD-1)')); renderSources();
+      got.marionHeld = [!!document.getElementById('src_fedby_0_0_1'), String(summaryLinkChips(sources[0])).indexOf('Fed by #2') >= 0].join(',');
+      want(got.marionHeld === 'true,true', 'Marion: a recorded feeder still shows: ' + got.marionHeld);
+      got.paPick = await pick('Palo Alto - Menlo Park');
+      want(got.paPick === 'none', 'a Palo Alto division asks nothing: ' + got.paPick);
+      got.atlPick = await pick('Atlanta');
+      want(/^feeder-panel/.test(got.atlPick) && !!document.getElementById('src_addfeeder_0') && drivesToAskAtSave().length === 1, 'Atlanta: as before: ' + got.atlPick);
+      // a template's drives: no "Record it now" at Marion; a VFD unit starts on VFD - Upstream Breaker
+      let r = await hhwUnit('VFD-545', 'VFD', { 'template-drives': 'later' }, { voltage: '480V', before: () => setHospitalCode('Marion') });
+      got.vfdMarion = rowsFull() + ' / ' + ((r.log.match(/\[CHOICE template-drives\]/g) || []).length);
+      want(/^Electrical 480V\/VFD - Upstream Breaker\//.test(got.vfdMarion) && / \/ 0$/.test(got.vfdMarion) && drivesToAskAtSave().length === 0, 'Marion VFD unit: upstream breaker, no question: ' + got.vfdMarion);
+      r = await hhwUnit('VFD-545b', 'VFD', { 'template-drives': 'later' }, { voltage: '480V', before: () => setHospitalCode('Atlanta') });
+      got.vfdAtl = rowsFull() + ' / ' + ((r.log.match(/\[CHOICE template-drives\]/g) || []).length);
+      want(/^Electrical 480V\/VFD\//.test(got.vfdAtl) && / \/ 1$/.test(got.vfdAtl), 'Atlanta VFD unit: Device VFD and the question: ' + got.vfdAtl);
+      // Settings: per facility, only a change stored
+      setHospitalCode('Marion');
+      showSettings();
+      const box = document.getElementById('settingsFeeder');
+      got.box = String(!!box && box.checked);
+      want(got.box === 'false', 'the box reads Marion\'s default (off)');
+      box.checked = true; savePhotoSettings();
+      got.stored = localStorage.getItem('loto_feeder_prefs');
+      want(JSON.parse(got.stored || '{}').Marion === 'on' && feederPromptOn('Marion') === true, 'Marion turned on: ' + got.stored);
+      got.marionOn = await pick('Marion');
+      want(/^feeder-panel/.test(got.marionOn), 'asked at Marion once on: ' + got.marionOn);
+      setHospitalCode('Bath');
+      showSettings();
+      want(document.getElementById('settingsFeeder').checked === true, 'Bath reads on');
+      savePhotoSettings();
+      want(!('Bath' in JSON.parse(localStorage.getItem('loto_feeder_prefs') || '{}')), 'an unchanged facility stores nothing');
+    } finally {
+      try { if (hadPrefs === null) localStorage.removeItem('loto_feeder_prefs'); else localStorage.setItem('loto_feeder_prefs', hadPrefs); } catch (e) {}
+      setHospitalCode(hadCode);
+      const ov = document.getElementById('settingsOverlay'); if (ov) ov.style.display = 'none';
+      closeAllPrompts();
+    }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
   // T544 — a whole facility, every date, from Export's Facility Filter
   async function t544_wholeFacilityEveryDate() {
     const N = 'T544 build 185: with one day picked, Export\'s Facility Filter lists that day\'s facilities, then "Whole facility — every date": each facility with units on other dates too, with its all-dates count; picking one sets the Date Filter to All dates and the Facility Filter to that facility (the list then has no groups), the summary says how many dates and that each gets its own Information Sheet, and the ZIP holds only that facility\'s units, one sheet per date; a pick left on the list without its change event exports the same; Not yet exported names its group; with one date on the device there is no second group; the photo-name preview follows the Date Filter';
@@ -21385,7 +21453,7 @@
     t537_group1ReviewFixes,
     t538_transformerPrimaryFeedFirst, t539_transformerPrimaryFeedLater, t540_transformerPhotoList, t541_nameplateFromThePrompts,
     t542_plateReaderOnRealPlates, t543_readTheDataPlate,
-    t544_wholeFacilityEveryDate];
+    t544_wholeFacilityEveryDate, t545_feederQuestionsFollowTheFacility];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
