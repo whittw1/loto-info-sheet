@@ -412,7 +412,8 @@
   // (voltage, electrical count, template pick) without applying a choice.
   function closeAllPrompts() {
     ['templateVoltageOverlay', 'electricalCountOverlay', 'drivesTogetherOverlay', 'templatePromptOverlay', 'voltageOverlay', 'templateConfirmOverlay',
-     'chillerSheetOverlay', 'pumpSheetOverlay', 'hxSheetOverlay', 'systemSheetOverlay', 'unitSheetOverlay']
+     'chillerSheetOverlay', 'pumpSheetOverlay', 'hxSheetOverlay', 'systemSheetOverlay', 'unitSheetOverlay',
+     'xfmrPhotoOverlay', 'plateReviewOverlay']   // build 184
       .forEach(id => { const o = document.getElementById(id); if (o) o.remove(); });
     if (typeof closeUnitSheet === 'function') closeUnitSheet();   // builds 177, 178
   }
@@ -11221,7 +11222,7 @@
 
   // T264 — a transformer's secondary main and other sources, after the voltage
   async function t264_aTransformerAsksItsSecondaryMainAndOtherSources() {
-    const N = 'T264 after a Transformer\'s template voltage the app asks for the secondary main (the panel or switch, then its breaker or No number, then 208V / 240V / 480V / Other… / Skip — build 122 review: the Location reads "<panel> bkr <n>" as a feeder\'s does) and the other sources that can energize the secondary (six tick boxes and an exclusive None found); each answer adds an Electrical breaker row, Meter-verified, not automatic, Located "Secondary Main: <panel> bkr <n>" / "Alternate Source (<kind>): <panel> bkr <n>", with its role on the row; Other… picks from the other voltages; None found records the date; a template change keeps the rows and asks neither again; the VFD type, which shares Electrical with Stored Energy, asks nothing';
+    const N = 'T264 after a Transformer\'s primary feed (build 184, T538 — asked first; Skipped here, so its template voltage) the app asks for the secondary main (the panel or switch, then its breaker or No number, then 208V / 240V / 480V / Other… / Skip — build 122 review: the Location reads "<panel> bkr <n>" as a feeder\'s does) and the other sources that can energize the secondary (six tick boxes and an exclusive None found); each answer adds an Electrical breaker row, Meter-verified, not automatic, Located "Secondary Main: <panel> bkr <n>" / "Alternate Source (<kind>): <panel> bkr <n>", with its role on the row; Other… picks from the other voltages; None found records the date; a template change keeps the rows and asks neither again; the VFD type, which shares Electrical with Stored Energy, asks nothing';
     await resetAppState();
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
@@ -11231,11 +11232,17 @@
       document.getElementById('equipTemplate').value = '';
       document.getElementById('equipType').value = 'Transformer';
       const asked = [];
-      await withDialogs({ confirm: true, choice: (o) => { asked.push(o.id + (o.kind ? '(' + o.kind + ')' : '')); return answer(o); } }, async () => {
+      // build 184: the primary feed comes first (T538) — Skipped here, so today's voltage
+      // question follows; the photo list at the end answered Later
+      await withDialogs({ confirm: true, choice: (o) => {
+        if (o.id === 'xfmr-primary-feed') { got.first = got.first || (asked.length ? 'after ' + asked[0] : 'first'); return 'skip'; }
+        if (o.id === 'xfmr-photos') return 'later';
+        asked.push(o.id + (o.kind ? '(' + o.kind + ')' : '')); return answer(o); } }, async () => {
         handleEquipTypeChange();
         await sleep(0);
         if (document.getElementById('templatePromptOverlay')) applyTemplatePromptChoice(template);
         if (document.getElementById('templateConfirmOverlay')) confirmTemplateChange(template);
+        await settle(12);
         if (document.getElementById('templateVoltageOverlay')) applyTemplateVoltageChoice('480V');
         await settle(12);
       });
@@ -11275,7 +11282,9 @@
     });
     closeAllPrompts();
     got.kept = rowsOf().filter(r => /Secondary Main|Alternate Source/.test(r)).length;
-    want(getTemplate() === 'Electrical with Stored Energy' && got.kept === 3 && !asked2.some(id => /^xfmr-/.test(id)), 'a template change keeps them, asks neither again: ' + JSON.stringify(asked2));
+    // build 184: the new template's row is asked as the primary feed (it was Skipped), never the secondary main or other sources
+    want(getTemplate() === 'Electrical with Stored Energy' && got.kept === 3 && !asked2.some(id => /^xfmr-(secondary|other|alternate)/.test(id)), 'a template change keeps them, asks neither again: ' + JSON.stringify(asked2));
+    want(got.first === 'first', 'build 184: the primary feed is asked first');
     // None found records the date; Skip records nothing
     got.none = await pickXfmr('XF-264b', 'Standard Electrical', (o) => o.id === 'xfmr-secondary-main' ? 'skip' : (o.id === 'xfmr-other-sources' ? { value: 'ok', checked: ['none'] } : 'cancel'));
     want(unitAnswers.xfmrAltNone === localDateStr(new Date()) && !sources.some(isSecondaryMainRow) && xfmrAltSheetText(formEntryLike()) === 'None found (' + localDateStr(new Date()) + ')', 'None found');
@@ -11333,7 +11342,7 @@
 
   // T265 — the transformer's "For loto-web" questions and its sheet slots
   async function t265_theTransformerSectionAndItsSheetSlots() {
-    const N = 'T265 a Transformer\'s "For loto-web" section adds the secondary main and alternate sources (the Add button goes once its row exists; None found goes, and is cleared, once an alternate is added), asks terminal access, the nameplate (scan buttons, a data plate hint) and SPD / capacitors / grounding; the sheet writes U3 "Alternate Sources", U4 "Terminal Access", U7 "Transformer Nameplate", U8 "SPD / Capacitors / Grounding" in the spec\'s "key: value; key: value" form, blank parts left out, and a leftover "No damper actuators" never takes U7; Save & New lists the secondary main, the alternate sources (or None found) and the nameplate softly; entries.json carries the same';
+    const N = 'T265 a Transformer\'s "For loto-web" section adds the secondary main and alternate sources (the Add button goes once its row exists; None found goes, and is cleared, once an alternate is added), asks terminal access, the nameplate (build 184: one Read the data plate in place of the per-box scan buttons; a data plate hint) and SPD / capacitors / grounding; the sheet writes U3 "Alternate Sources", U4 "Terminal Access", U7 "Transformer Nameplate", U8 "SPD / Capacitors / Grounding" in the spec\'s "key: value; key: value" form, blank parts left out, and a leftover "No damper actuators" never takes U7; Save & New lists the secondary main, the alternate sources (or None found) and the nameplate softly; entries.json carries the same';
     await resetAppState();
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
@@ -11347,7 +11356,7 @@
         'uq_xfmrSecondaryV', 'uq_xfmrConnection', 'uq_xfmrTaps', 'uq_xfmrImpedance', 'uq_xfmrTempRise', 'uq_xfmrKFactor', 'uq_xfmrSpd', 'uq_xfmrCaps', 'uq_xfmrGround'];
       got.missing = ids.filter(id => !document.getElementById(id));
       want(!got.missing.length, 'the questions');
-      got.scan = ['uq_xfmrKva', 'uq_xfmrPrimaryV', 'uq_xfmrSecondaryV', 'uq_xfmrTaps', 'uq_xfmrImpedance', 'uq_xfmrKFactor'].every(id => { const el = document.getElementById(id); return !!(el && el.parentElement.querySelector('.scan-btn')); });
+      got.scan = !!document.getElementById('uq_xfmrReadPlate') && ['uq_xfmrKva', 'uq_xfmrPrimaryV', 'uq_xfmrSecondaryV', 'uq_xfmrTaps', 'uq_xfmrImpedance', 'uq_xfmrKFactor'].every(id => { const el = document.getElementById(id); return !!el && !el.parentElement.querySelector('.scan-btn'); });   // build 184
       got.hint = /photograph the data plate/i.test(document.getElementById('unitQuestions').textContent);
       got.lists = [[...document.getElementById('uq_xfmrConnection').options].map(o => o.textContent.trim()).slice(1).join('/'),
         [...document.getElementById('uq_xfmrTempRise').options].map(o => o.textContent.trim()).slice(1).join('/'),
@@ -11355,7 +11364,7 @@
       want(got.scan && got.hint && got.lists.join(' | ') === 'Delta-Wye/Delta-Delta/Wye-Wye/Wye-Delta/Single-phase/Other… | 80 C/115 C/150 C/Other… | Ground bus/Ground studs/None/Can\'t tell', 'scan buttons, hint and lists');
       const items = () => collectIncompleteFields().filter(m => /^Transformer —/.test(m));
       got.itemsBefore = items();
-      want(got.itemsBefore.join(' | ') === 'Transformer — secondary main | Transformer — alternate sources (or None found) | Transformer — nameplate', 'the Save & New items');
+      want(got.itemsBefore.join(' | ') === 'Transformer — primary feed | Transformer — secondary main | Transformer — alternate sources (or None found) | Transformer — nameplate', 'the Save & New items');   // build 184: the primary feed first
       setXfmrAltNone(true);
       got.u3None = unitSheetCells(formEntryLike()).U3;
       const altAnswers = { 'xfmr-alternate-kind': 'Tie breaker', 'xfmr-alternate': 'SWBD-1 tie', 'xfmr-alternate-breaker': '', 'xfmr-alternate-voltage': '480V' };
@@ -11379,7 +11388,7 @@
       const cells = unitSheetCells(formEntryLike());
       got.cells = ['U4', 'U7', 'U8'].map(s => cells[s].join('='));
       want(got.cells.join(' | ') === [STR.U4, STR.U7, STR.U8].join(' | ') && got.whereBoxes === 'true,false,true', 'the strings: ' + got.cells.join(' | '));
-      want(!items().length, 'the items clear');
+      want(items().join() === 'Transformer — primary feed', 'the items clear (build 184: all but the primary feed — "MDP-1 bkr 12" isn\'t named one)');
       got.sparse = [xfmrNameplateText({ xfmrKva: '75 kVA', xfmrConnection: 'Other', xfmrConnectionOther: 'Zig-zag', xfmrTempRise: 'Other', xfmrTempRiseOther: '220 C', xfmrImpedance: '4.5 %' }),
         xfmrTerminalText({ xfmrTermSecondary: "Can't tell" }), xfmrStoredText({ xfmrCaps: "Can't tell", xfmrCapsWhere: 'filter bank', xfmrGround: 'None', xfmrGroundWhere: 'x' })];
       want(got.sparse.join(' | ') === "kVA: 75; Connection: Other: Zig-zag; Impedance: 4.5%; Temperature Rise: Other: 220 C | Secondary: Can't tell | Capacitors: Can't tell (filter bank); Grounding: None", 'blank parts left out');
@@ -11552,18 +11561,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 183 (was build 122\'s): APP_BUILD and the header label say 183, the service worker\'s cache is loto-collector-v7.177, Xcode\'s CURRENT_PROJECT_VERSION is 183 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 184 (was build 122\'s): APP_BUILD and the header label say 184, the service worker\'s cache is loto-collector-v7.178, Xcode\'s CURRENT_PROJECT_VERSION is 184 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 183 && !!label && +label[1] === 183, 'the build');
+    want(APP_BUILD === 184 && !!label && +label[1] === 184, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.177', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.178', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 183;,CURRENT_PROJECT_VERSION = 183;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 184;,CURRENT_PROJECT_VERSION = 184;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -20675,6 +20684,421 @@
   }
 
 
+  // ---- Build 184 (wilkins 2026-12-14): a transformer's primary feed first, one list
+  // of the photos it needs, and the nameplate from the prompts and the data plate ----
+
+  // A new transformer with its prompts answered from a table: id → answer (a
+  // function gets the question; an array answers each ask in turn). opts.voltage
+  // answers today's voltage question if it comes up (a Skipped primary feed).
+  async function xfmrPrompts(name, template, table, opts) {
+    opts = opts || {};
+    fillFormNoSources(name);
+    photos = {}; paintEquipPhotoSlots();   // a new unit's photo slots, as clearForm leaves them
+    document.getElementById('equipTemplate').value = '';
+    document.getElementById('equipType').value = 'Transformer';
+    const asked = [], seen = {};
+    let voltageShown = false;
+    await withDialogs({ confirm: true, choice: (o) => {
+      asked.push(o.id + (o.kind ? '(' + o.kind + ')' : ''));
+      let v = table[o.id];
+      if (Array.isArray(v)) { const n = seen[o.id] || 0; seen[o.id] = n + 1; v = v[Math.min(n, v.length - 1)]; }
+      return v === undefined ? 'cancel' : (typeof v === 'function' ? v(o) : v);
+    } }, async () => {
+      handleEquipTypeChange();
+      await sleep(0);
+      if (document.getElementById('templatePromptOverlay')) applyTemplatePromptChoice(template);
+      if (document.getElementById('templateConfirmOverlay')) confirmTemplateChange(template);
+      await settle(16);
+      if (document.getElementById('templateVoltageOverlay')) {
+        voltageShown = true;
+        if (opts.voltage) { applyTemplateVoltageChoice(opts.voltage); await settle(16); }
+      }
+    });
+    closeAllPrompts();
+    return { asked: asked.join(' > '), voltageShown };
+  }
+  const XFMR_BASE_184 = { 'xfmr-primary-feed': ' MDP-1 ', 'xfmr-primary-feed-breaker': ' 3 ', 'xfmr-primary-feed-voltage': '480V',
+    'xfmr-secondary-main': 'MDP-2', 'xfmr-secondary-main-breaker': '1', 'xfmr-secondary-main-voltage': '208V',
+    'xfmr-other-sources': { value: 'ok', checked: ['none'] }, 'xfmr-photos': 'later' };
+  const xfmrRows184 = () => sources.map(s => [s.energySource, s.deviceType, s.location, s.verification, sourceRoleOf(s)].join('|'));
+  // The camera input a tap makes (openCameraInto), answered with a photo
+  async function cameraTap184(tap, file) {
+    const realClick = HTMLInputElement.prototype.click;
+    let input = null;
+    HTMLInputElement.prototype.click = function () { if (this.type === 'file') input = this; else return realClick.call(this); };
+    try { tap(); } finally { HTMLInputElement.prototype.click = realClick; }
+    if (!input) return null;
+    const shot = { capture: input.getAttribute('capture'), accept: input.accept, inPage: document.body.contains(input) };
+    if (file) {
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      input.files = dt.files;
+      input.onchange();
+    }
+    return shot;
+  }
+  // The recorded reads of real data plates (tests/contract/plate-ocr-2026-12-14.json)
+  let _plateFx184 = null;
+  async function plateFixture184() {
+    if (_plateFx184) return _plateFx184;
+    try { const r = await fetch('/tests/contract/plate-ocr-2026-12-14.json?v=' + Date.now()); if (r.ok) _plateFx184 = await r.json(); } catch (e) {}
+    return _plateFx184;
+  }
+  const inApp184 = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+  // T538 — the primary feed first
+  async function t538_transformerPrimaryFeedFirst() {
+    const N = 'T538 build 184: a new transformer asks its PRIMARY FEED first (wilkins: "why is the secondary first instead of the primary feed") — the panel or switch, its breaker or a disconnect switch, its voltage (208V/240V/480V/4160V/Other…) — in place of "Pick the voltage"; the answers fill the template\'s own Electrical row ("Primary Feed: MDP-1 bkr 3", a Breaker; no second row), then the secondary main and other sources as before and the photo list; Primary V / Secondary V start from the two voltages ("from the primary feed"); a disconnect is a Disconnect row with no "bkr"; Skip or closing it asks today\'s voltage and leaves the row as it was; the VFD type asks none of it';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const r = await xfmrPrompts('XF-538', 'Standard Electrical', Object.assign({}, XFMR_BASE_184, {
+      'xfmr-primary-feed': (o) => { got.q = [o.title, unq(o.html), o.choices.map(c => c.label).join('/'), !!o.input].join(' | '); return ' MDP-1 '; },
+      'xfmr-primary-feed-breaker': (o) => { got.bkrQ = o.choices.map(c => c.label).join('/'); return ' 3 '; },
+      'xfmr-primary-feed-voltage': (o) => { got.voltQ = o.choices.map(c => c.label).join('/'); return '480V'; },
+      'xfmr-photos': (o) => { got.list = o.items.map(i => i.title + (i.done ? '+' : '') + ' (' + i.sub + ')').join(' / '); return 'later'; } }));
+    got.asked = r.asked;
+    got.rows = xfmrRows184().join(' / ');
+    want(r.asked === 'xfmr-primary-feed > xfmr-primary-feed-breaker > xfmr-primary-feed-voltage > xfmr-secondary-main > xfmr-secondary-main-breaker > xfmr-secondary-main-voltage > xfmr-other-sources > xfmr-photos', 'the questions, in order');
+    want(!r.voltageShown, 'not "Pick the voltage" as well');
+    want(got.q === 'Primary feed | The panel or switch that feeds this transformer, as labelled. Its breaker and voltage come next. | Next/Skip | true', 'the first question: ' + got.q);
+    want(got.bkrQ === 'Next/No number/Disconnect switch/Skip' && got.voltQ === '208V/240V/480V/4160V/Other…/Skip', 'its breaker and voltage buttons');
+    want(got.rows === 'Electrical 480V|Breaker|Primary Feed: MDP-1 bkr 3|Meter|primaryFeed / Electrical 208V|Breaker|Secondary Main: MDP-2 bkr 1|Meter|secondaryMain', 'the template\'s row is the primary feed, no second row');
+    want(sources[0].role === 'primaryFeed' && sourceLocationForExport(sources[0]) === 'Primary Feed: MDP-1 bkr 3', 'its role and exported Location');
+    want(got.list === 'Primary feed (MDP-1 bkr 3 · 480V) / Secondary main (MDP-2 bkr 1 · 208V) / Data plate (The transformer’s nameplate' + (inApp184() ? ' — then Read the data plate fills the nameplate boxes.' : '.') + ') / Arc flash label (Or No label, if there is none)', 'the photo list: ' + got.list);
+    got.nameplate = [unitAnswers.xfmrPrimaryV, unitAnswers.xfmrPrimaryVAuto, unitAnswers.xfmrSecondaryV, unitAnswers.xfmrSecondaryVAuto].join();
+    want(got.nameplate === '480,480,208,208', 'Primary V / Secondary V from the prompts');
+    renderUnitQuestions(true);
+    const hint = (id) => { const el = document.getElementById(id); const g = el && el.closest('.form-group'); return g ? g.querySelector('label').textContent : ''; };
+    got.hints = [hint('uq_xfmrPrimaryV'), hint('uq_xfmrSecondaryV')].join(' | ');
+    want(/from the primary feed/.test(got.hints) && /from the secondary main/.test(got.hints), 'the boxes say where they came from: ' + got.hints);
+    want(/Primary Feed: MDP-1 bkr 3/.test((document.getElementById('uq_xfmrPrimary') || {}).textContent || '') && !document.getElementById('uq_xfmrAddPrimary'), 'the section names it');
+    // a disconnect switch, at 4160V; the secondary and other sources skipped
+    const d = await xfmrPrompts('XF-538b', 'Electrical with Stored Energy', { 'xfmr-primary-feed': 'SWBD-HV', 'xfmr-primary-feed-breaker': 'disconnect', 'xfmr-primary-feed-voltage': '4160V',
+      'xfmr-secondary-main': 'skip', 'xfmr-other-sources': 'skip', 'xfmr-photos': 'later' });
+    got.disc = xfmrRows184()[0];
+    want(got.disc === 'Electrical 4160V|Disconnect|Primary Feed: SWBD-HV|Meter|primaryFeed' && sources.filter(s => /^Electrical /.test(s.energySource)).length === 1, 'a disconnect switch: ' + got.disc);
+    want(unitAnswers.xfmrPrimaryV === '4160' && !unitAnswers.xfmrSecondaryV, '4160 in Primary V');
+    // Skip: today's voltage question, the row as it was, then the rest
+    const s = await xfmrPrompts('XF-538c', 'Standard Electrical', Object.assign({}, XFMR_BASE_184, { 'xfmr-primary-feed': 'skip' }), { voltage: '480V' });
+    got.skip = [s.asked, s.voltageShown, xfmrRows184().join(' / ')].join(' || ');
+    want(s.voltageShown && /^xfmr-primary-feed > xfmr-secondary-main > /.test(s.asked) && xfmrRows184()[0] === 'Electrical 480V|||Meter|' && !unitAnswers.xfmrPrimaryV, 'Skip asks the voltage: ' + got.skip);
+    // closing it at the voltage step: nothing named, today's voltage asked
+    const c = await xfmrPrompts('XF-538d', 'Standard Electrical', Object.assign({}, XFMR_BASE_184, { 'xfmr-primary-feed-voltage': 'cancel' }), { voltage: '208V' });
+    want(c.voltageShown && xfmrRows184()[0] === 'Electrical 208V|||Meter|', 'closed at its voltage: ' + xfmrRows184()[0]);
+    // the VFD type shares the template and asks none of it
+    fillFormNoSources('VFD-538'); document.getElementById('equipTemplate').value = ''; document.getElementById('equipType').value = 'VFD';
+    const asked = [];
+    await withDialogs({ confirm: true, choice: (o) => { asked.push(o.id); return 'cancel'; } }, async () => {
+      handleEquipTypeChange(); await sleep(0);
+      if (document.getElementById('templateVoltageOverlay')) applyTemplateVoltageChoice('480V');
+      await settle(12);
+    });
+    closeAllPrompts();
+    want(!asked.some(id => /^xfmr-/.test(id)) && !sources.some(isPrimaryFeedRow), 'the VFD type: ' + asked.join());
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T539 — the primary feed afterwards: a template change, the section's button, its card, a copy
+  async function t539_transformerPrimaryFeedLater() {
+    const N = 'T539 build 184: a template change keeps the primary feed as the one Electrical row and asks nothing again; "+ Add the primary feed" (a Skipped or older unit) names the template\'s row, or — where the tech has typed on it — asks which (No adds a row); its card says "Not the primary feed", which takes the prefix away; Save & New asks for it; Duplicate keeps the row as the plain template row (the original\'s breaker and its photo stay behind) and says so';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    await xfmrPrompts('XF-539', 'Standard Electrical', XFMR_BASE_184);
+    const asked = [];
+    await withDialogs({ confirm: true, choice: (o) => { asked.push(o.id); return 'cancel'; } }, async () => {
+      pickTemplate('Electrical with Stored Energy');
+      if (document.getElementById('templateConfirmOverlay')) confirmTemplateChange('Electrical with Stored Energy');
+      await settle(12);
+      got.voltageAgain = !!document.getElementById('templateVoltageOverlay');
+    });
+    closeAllPrompts();
+    got.retemplate = xfmrRows184().join(' / ');
+    want(getTemplate() === 'Electrical with Stored Energy' && got.retemplate === 'Electrical 480V|Breaker|Primary Feed: MDP-1 bkr 3|Meter|primaryFeed / Electrical 208V|Breaker|Secondary Main: MDP-2 bkr 1|Meter|secondaryMain'
+      && !asked.length && !got.voltageAgain, 'a template change: ' + got.retemplate + ' asked ' + asked.join());
+    // review fix: a row the tech kept through a template change is never filled by the template's question
+    await xfmrPrompts('XF-539k', 'Standard Electrical', Object.assign({}, XFMR_BASE_184, { 'xfmr-primary-feed': 'skip' }), { voltage: '480V' });
+    updateSource(0, 'energySource', 'Electrical 120V'); updateSource(0, 'location', 'Fan control');
+    await withDialogs({ confirm: true, choice: Object.assign({}, XFMR_BASE_184, { 'xfmr-primary-feed': 'MDP-5', 'xfmr-primary-feed-breaker': '7' }) }, async () => {
+      pickTemplate('Electrical with Stored Energy');
+      if (document.getElementById('templateConfirmOverlay')) confirmTemplateChange('Electrical with Stored Energy');
+      await settle(16);
+    });
+    closeAllPrompts();
+    got.keptRow = xfmrRows184().filter(r => /^Electrical /.test(r)).join(' / ');
+    want(/^Electrical 120V\|\|Fan control\|Meter\| \/ .* \/ Electrical 480V\|Breaker\|Primary Feed: MDP-5 bkr 7\|Meter\|primaryFeed$/.test(got.keptRow) && sources.filter(isPrimaryFeedRow).length === 1, 'the kept row stays the tech\'s: ' + got.keptRow);
+    want(sources.find(isPrimaryFeedRow).auto === false, 'the named row is no longer an untouched template row');
+    // a unit whose primary feed was skipped: the button names the template's row
+    await xfmrPrompts('XF-539b', 'Standard Electrical', Object.assign({}, XFMR_BASE_184, { 'xfmr-primary-feed': 'skip' }), { voltage: '480V' });
+    renderUnitQuestions(true);
+    want(!!document.getElementById('uq_xfmrAddPrimary'), 'the Add button');
+    await withDialogs({ choice: { 'xfmr-primary-feed': 'LP-4', 'xfmr-primary-feed-breaker': '', 'xfmr-primary-feed-voltage': '480V' } }, async () => { await addPrimaryFeed(); });
+    got.added = xfmrRows184()[0];
+    want(got.added === 'Electrical 480V|Breaker|Primary Feed: LP-4|Meter|primaryFeed' && !document.getElementById('uq_xfmrAddPrimary') && unitAnswers.xfmrPrimaryV === '480', 'No number: ' + got.added);
+    // its card: Not the primary feed
+    sources[0].collapsed = false; renderSources();
+    got.card = ((document.getElementById('src_clearrole_0') || {}).textContent || '').trim();
+    got.cardLine = ((document.getElementById('roleGroup_0') || {}).textContent || '').replace(/\s+/g, ' ').trim();
+    clearSourceRoleAt(0);
+    got.cleared = xfmrRows184()[0];
+    want(got.card === 'Not the primary feed' && /This row is the transformer’s primary feed\./.test(got.cardLine) && got.cleared === 'Electrical 480V|Breaker|LP-4|Meter|', 'Not the primary feed: ' + got.card + ' ' + got.cleared);
+    // a row the tech typed on: asked which — No adds a row, Yes renames it
+    const addAnswers = { 'xfmr-primary-feed': 'MDP-9', 'xfmr-primary-feed-breaker': '2', 'xfmr-primary-feed-voltage': '480V' };
+    // anything but Yes / No (a closed question) changes nothing
+    await withDialogs({ choice: (o) => o.id === 'xfmr-primary-which' ? 'cancel' : addAnswers[o.id] }, async () => { await addPrimaryFeed(); });
+    want(xfmrRows184()[0] === 'Electrical 480V|Breaker|LP-4|Meter|' && !sources.some(isPrimaryFeedRow), 'closed: nothing changes');
+    await withDialogs({ choice: (o) => o.id === 'xfmr-primary-which' ? (got.which = [o.title, o.choices.map(c => c.label).join('/')].join(' | '), 'new') : addAnswers[o.id] }, async () => { await addPrimaryFeed(); });
+    got.newRow = xfmrRows184().join(' / ');
+    want(/^Primary feed: which row\? \| Yes, it is\/No, add a row\/Cancel$/.test(got.which || '') && /Electrical 480V\|Breaker\|LP-4\|Meter\|.* \/ Electrical 480V\|Breaker\|Primary Feed: MDP-9 bkr 2\|Meter\|primaryFeed$/.test(got.newRow), 'No adds a row: ' + got.newRow);
+    sources = sources.filter(s => !isPrimaryFeedRow(s)); renderSources();
+    await withDialogs({ choice: { 'xfmr-primary-feed': 'MDP-9', 'xfmr-primary-feed-breaker': '2', 'xfmr-primary-feed-voltage': '480V', 'xfmr-primary-which': 'this' } }, async () => { await addPrimaryFeed(); });
+    want(xfmrRows184()[0] === 'Electrical 480V|Breaker|Primary Feed: MDP-9 bkr 2|Meter|primaryFeed' && sources.filter(isPrimaryFeedRow).length === 1, 'Yes renames it: ' + xfmrRows184()[0]);
+    // Save & New asks for it where there is none
+    sources[0].role = ''; clearSourceRole(sources[0]);
+    want(collectIncompleteFields().includes('Transformer — primary feed'), 'Save & New asks');
+    // Duplicate: the row stays, plain; its photo stays behind
+    await xfmrPrompts('XF-539d', 'Standard Electrical', XFMR_BASE_184);
+    await captureInto('source_0', await makePhotoFile('t539p'));
+    await captureInto('source_1', await makePhotoFile('t539s'));
+    const X = saveEntry();
+    const toasts = [];
+    const prevToast = window.showToast;
+    window.showToast = (m) => { toasts.push(String(m)); };
+    try { await withDialogs({ confirm: true }, async () => { await executeDuplicate(savedEquipment.findIndex(e => e.id === X.id), true); }); }
+    finally { window.showToast = prevToast; }
+    got.dup = [xfmrRows184().join(' / '), Object.keys(photos).filter(k => /^source_/.test(k) && photos[k] && photos[k].dbKey).join(), !!sources[0].auto].join(' || ');
+    got.dupToast = toasts.filter(t => /Duplicated/.test(t)).join(' / ');
+    want(got.dup === 'Electrical 480V|||Meter| ||  || true', 'the copy: ' + got.dup);
+    want(/record its own primary feed \/ secondary main breakers$/.test(got.dupToast), 'the message: ' + got.dupToast);
+    want(collectIncompleteFields().includes('Transformer — primary feed'), 'the copy asks for its own');
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T540 — one list of the photos
+  async function t540_transformerPhotoList() {
+    const N = 'T540 build 184: "Photograph each breaker" (wilkins: "Why cant this prompt ask for a photo of each when I am through entering information?") lists the primary feed, the secondary main, each alternate source, the data plate and the arc flash label (No label); each Take photo opens the camera from that tap (capture="environment") and the photo goes into that row\'s own slot — the card\'s camera shows the same photo — and the list ticks it; opened after the questions only while a photo is missing, never on a unit whose questions were all answered before; also from the section\'s button';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    await xfmrPrompts('XF-540', 'Standard Electrical', Object.assign({}, XFMR_BASE_184, {
+      'xfmr-other-sources': { value: 'ok', checked: ['UPS output'] }, 'xfmr-alternate': 'UPS-1', 'xfmr-alternate-breaker': '4', 'xfmr-alternate-voltage': '208V' }));
+    // the list itself, on screen
+    await withDialogs({}, async () => { window.__askChoiceAuto = undefined; openXfmrPhotoList(); });
+    const ov = document.getElementById('xfmrPhotoOverlay');
+    got.titles = ov ? Array.from(ov.querySelectorAll('[id^="xfp_row_"] div > div:first-child')).map(e => e.textContent.trim()).join(' / ') : '';
+    want(got.titles === 'Primary feed / Secondary main / UPS output / Data plate / Arc flash label', 'the list: ' + got.titles);
+    want(/0 of 5 done/.test((document.getElementById('xfp_count') || {}).textContent || ''), 'the count');
+    // Take photo on the secondary main: the camera, then its own slot
+    const shot = await cameraTap184(() => xfmrPhotoTake(1), await makePhotoFile('t540s'));
+    got.camera = shot;
+    await waitFor(() => photos.source_1 && photos.source_1.dbKey && photos.source_1.unsaved === false, 15000, 'the secondary main photo');
+    await waitForPhotoWritesIdle(15000);
+    want(!!shot && shot.capture === 'environment' && shot.accept === 'image/*', 'the camera from the tap: ' + JSON.stringify(shot));
+    want(!photos.source_0 && !photos.source_2 && photoSlotTaken('source_1'), 'into the secondary main\'s own slot');
+    want(!!document.getElementById('xfp_done_1') && !!document.getElementById('xfp_view_1') && /1 of 5 done/.test(document.getElementById('xfp_count').textContent), 'the list ticks it');
+    // the card shows the same photo (opened: a folded card shows no tile)
+    sources[0].collapsed = false; sources[1].collapsed = false; renderSources();
+    const tile = document.getElementById('photo_source_1');
+    want(!!tile && tile.classList.contains('has-photo') && !!document.getElementById('photo_source_0') && !document.getElementById('photo_source_0').classList.contains('has-photo'), 'the card shows it');
+    // No label on the arc flash label
+    xfmrPhotoNoLabel();
+    want(unitAnswers.arcFlashNone === true && !!document.getElementById('xfp_done_4') && /2 of 5 done/.test(document.getElementById('xfp_count').textContent), 'No label');
+    document.getElementById('xfp_close').click();
+    want(!document.getElementById('xfmrPhotoOverlay'), 'Done closes it');
+    // the section's button opens it
+    renderUnitQuestions(true);
+    const b = document.getElementById('uq_xfmrPhotos');
+    want(!!b && /Photograph each breaker/.test(b.textContent), 'the section\'s button');
+    // a unit with every question answered isn't handed the list on a template change
+    const asked = [];
+    await withDialogs({ confirm: true, choice: (o) => { asked.push(o.id); return 'later'; } }, async () => {
+      pickTemplate('Electrical with Stored Energy');
+      if (document.getElementById('templateConfirmOverlay')) confirmTemplateChange('Electrical with Stored Energy');
+      await settle(12);
+    });
+    closeAllPrompts();
+    want(!asked.includes('xfmr-photos'), 'not again on a template change: ' + asked.join());
+    // every photo taken: the questions don't open it either
+    await xfmrPrompts('XF-540b', 'Standard Electrical', Object.assign({}, XFMR_BASE_184, { 'xfmr-secondary-main': 'skip', 'xfmr-other-sources': 'skip',
+      'xfmr-primary-feed-voltage': (o) => o, 'xfmr-photos': (o) => { got.list2 = o.items.map(i => i.title + (i.done ? '+' : '')).join('/'); return 'later'; } }));
+    want(got.list2 === undefined || /Primary feed/.test(got.list2), 'a list with nothing done opens');
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T541 — the nameplate boxes from the prompts; one Read the data plate
+  async function t541_nameplateFromThePrompts() {
+    const N = 'T541 build 184: the prompts\' voltages go into Primary V / Secondary V only while blank (a typed value stays; typing over the app\'s value makes it the tech\'s); the six per-box cameras (each pasted the whole plate into its box) are gone for ONE "Read the data plate", shown in the iPad app only; a transformer saved before build 184 reads as before';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    formOfType('XF-541', 'Transformer', 'Standard Electrical');
+    sources = []; renderSources();
+    loadUnitAnswers({ xfmrPrimaryV: '480Y', xfmrKva: '45' });
+    prefillXfmrVoltage('xfmrPrimaryV', '208V');
+    prefillXfmrVoltage('xfmrSecondaryV', '208V');
+    got.p = [unitAnswers.xfmrPrimaryV, unitAnswers.xfmrPrimaryVAuto, unitAnswers.xfmrSecondaryV, unitAnswers.xfmrSecondaryVAuto].join();
+    want(got.p === '480Y,,208,208', 'only a blank box: ' + got.p);
+    want(xfmrPrefilled(unitAnswers, 'xfmrSecondaryV') && !xfmrPrefilled(unitAnswers, 'xfmrPrimaryV'), 'which are the app\'s');
+    setUnitText('xfmrSecondaryV', '208Y/120');
+    want(unitAnswers.xfmrSecondaryV === '208Y/120' && unitAnswers.xfmrSecondaryVAuto === undefined && !xfmrPrefilled(unitAnswers, 'xfmrSecondaryV'), 'typed over: the tech\'s');
+    renderUnitQuestions(true);
+    const scans = ['uq_xfmrKva', 'uq_xfmrPrimaryV', 'uq_xfmrSecondaryV', 'uq_xfmrTaps', 'uq_xfmrImpedance', 'uq_xfmrKFactor'].filter(id => { const el = document.getElementById(id); return el && el.parentElement.querySelector('.scan-btn'); });
+    const btn = document.getElementById('uq_xfmrReadPlate');
+    got.btn = btn ? [btn.className, getComputedStyle(btn).display].join(' / ') : 'none';
+    want(!scans.length, 'no per-box cameras: ' + scans.join());
+    want(!!btn && /native-only/.test(btn.className) && ((document.body.classList.contains('web-platform') && getComputedStyle(btn).display === 'none')
+      || (document.body.classList.contains('native-platform') && getComputedStyle(btn).display !== 'none')), 'one Read the data plate, in the app only: ' + got.btn);
+    // a unit saved before build 184 (no markers): its text and sheet as before
+    got.old = xfmrNameplateText({ xfmrKva: '75', xfmrPrimaryV: '480', xfmrSecondaryV: '208Y/120', xfmrConnection: 'Delta-Wye' });
+    got.mark = xfmrNameplateText({ xfmrKva: '75', xfmrPrimaryV: '480', xfmrPrimaryVAuto: '480', xfmrSecondaryV: '208Y/120', xfmrConnection: 'Delta-Wye' });
+    want(got.old === got.mark && /480/.test(got.old), 'the markers change no text: ' + got.old);
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T542 — the reader on real plates
+  async function t542_plateReaderOnRealPlates() {
+    const N = 'T542 build 184: the data plate reader on Apple Vision\'s recorded reads of five real plates (Palo Alto QL13B and NL03B, Eaton; Atlanta NX-AG-6, EX-AB-1, NX-AB-1, Powersmiths) and two copies turned 12 degrees: every value offered ticked is the plate\'s (kVA after its label, never a neighbouring tag; Primary V by its HV/PRI label, never a tap-table number or the kV insulation level; Secondary V; Connection worked out; Taps; Impedance; Temp rise, never the insulation class; K-Factor); a value the two reads disagree on and a tap count from a voltage table come unticked; what can\'t be read is left blank';
+    const fails = [], got = { plates: {} };
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const fx = await plateFixture184();
+    if (!fx) { record(N, inApp184(), inApp184() ? 'skipped inside the iOS app (the fixture is not bundled)' : 'FAILED: tests/contract/plate-ocr-2026-12-14.json not served'); return; }
+    const tally = { tickedRight: 0, tickedWrong: 0, checkRight: 0, checkWrong: 0, blank: 0 };
+    for (const p of fx.plates) {
+      const slant = plateSlant(p.taken);
+      const found = combinePlateReads(readPlateText(p.taken), Math.abs(slant) > 0.01 && p.level ? readPlateText(p.level) : null);
+      const line = [];
+      PLATE_FIELDS.forEach(([k]) => {
+        const wantV = p.truth[k] == null ? '' : String(p.truth[k]);
+        const f = found[k];
+        if (!f) { if (wantV) { tally.blank++; line.push(k + ' blank'); } return; }
+        const right = f.value === wantV;
+        tally[(f.check ? 'check' : 'ticked') + (right ? 'Right' : 'Wrong')]++;
+        if (!right || f.check) line.push(k + ' ' + f.value + (f.check ? ' (check)' : ' TICKED'));
+      });
+      got.plates[p.file] = line.join(', ') || 'all right';
+    }
+    got.tally = tally;
+    want(tally.tickedWrong === 0, 'nothing wrong offered ticked');
+    want(tally.tickedRight === 49 && tally.checkRight === 2 && tally.checkWrong === 1 && tally.blank === 1, 'the counts as tested 2026-12-14: ' + JSON.stringify(tally));
+    want(got.plates['PA_01042.jpg'] === 'taps 2 x 2.5% FCAN, 4 x 2.5% FCBN (check)' && got.plates['PA_01036.jpg'] === 'taps blank', 'the Palo Alto plates');
+    want(got.plates['ATL_00440~rot12.jpg'] === 'impedance 4.72 (check)' && got.plates['PA_01042~rot12.jpg'] === 'taps 2 x 2.5% FCAN, 3 x 2.5% FCBN (check)', 'the turned copies');
+    // where each came from
+    const a = combinePlateReads(readPlateText(fx.plates[2].taken), readPlateText(fx.plates[2].level));
+    got.from = PLATE_FIELDS.map(([k]) => k + ': ' + (a[k] ? a[k].from : '-')).join(' | ');
+    want(/^connection: worked out: |connection: .*three-phase with no H0 terminal/.test(got.from) || /three-phase with no H0 terminal/.test(a.connection.from), 'the Connection is worked out and says why');
+    want(a.tempRise && a.tempRise.value === '130 C' && a.kFactor && a.kFactor.value === '7', 'the Atlanta temp rise and K-Factor');
+    // a few shapes on their own
+    const one = (lines) => readPlateText({ W: 1000, H: 1000, blocks: lines.map((t, i) => ({ text: t, x: 0.1, y: 0.9 - i * 0.05, h: 0.03, w: 0.5, tlx: 0.1, tly: 0.915 - i * 0.05, trx: 0.6, try: 0.915 - i * 0.05 })) });
+    const s1 = one(['KVA: 45', 'PRI VOLTS 480 DELTA', 'SEC VOLTS 480Y/277', 'IMPEDANCE 5.1%', '115°C RISE', 'TAPS +2x2.5% -2x2.5%', 'CLASS 220°C', 'K-FACTOR: 13']);
+    got.s1 = PLATE_FIELDS.map(([k]) => (s1[k] ? s1[k].value : '-')).join(' | ');
+    want(got.s1 === '45 | 480 | 480Y/277 | Delta-Wye | 2 x 2.5% FCAN, 2 x 2.5% FCBN | 5.1 | 115 C | 13', 'a plain plate: ' + got.s1);
+    const s2 = one(['45KVA TAG 12', 'BIL 10 KV', 'HV 480', 'LV 120/240', 'Z 3.2%']);
+    got.s2 = PLATE_FIELDS.map(([k]) => (s2[k] ? s2[k].value : '-')).join(' | ');
+    want(!s2.kva && s2.primaryV && s2.primaryV.value === '480' && s2.secondaryV && s2.secondaryV.value === '120/240' && !s2.connection, 'number-then-KVA never taken, 10 KV never the primary, single-phase not called wye: ' + got.s2);
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T543 — Read the data plate, end to end
+  async function t543_readTheDataPlate() {
+    const N = 'T543 build 184: Read the data plate reads the Data Plate photo twice (as taken, and turned level when tilted), shows "Found on the data plate" — each value with where it came from, ticked unless the reads disagree or it would replace a value the tech typed (the prompts\' own values are replaced), a plate Primary V checked against the primary feed — and fills only the ticked boxes (a Temp rise off the list goes in as Other); with no Data Plate photo it opens the camera and reads that photo once saved; a form changed while it reads gets nothing; in the web app it says it works in the iPad app';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const fx = await plateFixture184();
+    if (!fx) { record(N, inApp184(), inApp184() ? 'skipped inside the iOS app (the fixture is not bundled)' : 'FAILED: tests/contract/plate-ocr-2026-12-14.json not served'); return; }
+    const plate = fx.plates.find(p => p.file === 'ATL_00440.jpg');
+    const reads = [];
+    const realOcr = window.__plateOcr;
+    window.__plateOcr = async (b64, which) => { reads.push(which + ':' + (b64 && b64.length > 100)); return JSON.parse(JSON.stringify(which === 'level' ? plate.level : plate.taken)); };
+    try {
+      await xfmrPrompts('XF-543', 'Standard Electrical', XFMR_BASE_184);
+      setUnitText('xfmrKva', '30');   // the tech's own (wrong) kVA
+      await captureInto('equip_dataplate', await makePhotoFile('t543plate'));
+      let rows = null;
+      await withDialogs({ choice: (o) => { if (o.id !== 'plate-review') return 'cancel'; rows = o.rows; return o.rows.filter(r => r.ticked).map(r => r.field); } }, async () => { await readDataPlate(); });
+      got.reads = reads.join();
+      want(got.reads === 'as taken:true,level:true', 'read twice: ' + got.reads);
+      got.rows = (rows || []).map(r => (r.ticked ? '[x] ' : (r.same ? '[=] ' : '[ ] ')) + r.label + ' ' + r.value + (r.ok ? ' (' + r.ok + ')' : '') + (r.note ? ' (' + r.note + ')' : '')).join(' | ');
+      want(got.rows === '[ ] kVA 300 (replaces “30”) | [=] Primary V 480 (matches the primary feed (480V)) | [x] Secondary V 208/120 (replaces “208” (from the prompts)) | [x] Connection Delta-Wye | [x] Taps 2 x 2.5% FCAN, 4 x 2.5% FCBN | [x] Impedance % 4.72 | [x] Temperature rise 130 C | [x] K-Factor 7', 'the review: ' + got.rows);
+      want((rows || []).every(r => /^(from “|worked out: )/.test(r.from)), 'each says where it came from');
+      got.filled = ['xfmrKva', 'xfmrPrimaryV', 'xfmrSecondaryV', 'xfmrConnection', 'xfmrTaps', 'xfmrImpedance', 'xfmrTempRise', 'xfmrTempRiseOther', 'xfmrKFactor'].map(k => unitAnswers[k] || '-').join(' | ');
+      want(got.filled === '30 | 480 | 208/120 | Delta-Wye | 2 x 2.5% FCAN, 4 x 2.5% FCBN | 4.72 | Other | 130 C | 7', 'the ticked filled: ' + got.filled);
+      want(/130 C/.test(xfmrNameplateText(unitAnswers)) && sources[0].energySource === 'Electrical 480V', 'the nameplate text; the row as it was');
+      // the sheet on screen: its count follows the ticks, and Fill gives the ticked
+      {
+        const rp = window.__askChoiceAuto; window.__askChoiceAuto = undefined;
+        let pick;
+        try {
+          const shown = plateReviewRows(combinePlateReads(readPlateText(plate.taken), readPlateText(plate.level)), { xfmrKva: '30' });
+          const pr = askPlateReview(shown).then(v => { pick = v; });
+          const fill = document.getElementById('prv_fill');
+          got.sheet = [fill && fill.textContent];
+          const k = document.getElementById('prv_kFactor'); k.checked = false; k.dispatchEvent(new Event('change', { bubbles: true }));
+          got.sheet.push(fill.textContent);
+          fill.click(); await pr;
+        } finally { window.__askChoiceAuto = rp; }
+        got.sheet.push((pick || []).join());
+        want(got.sheet.join(' / ') === 'Fill the 7 ticked / Fill the 6 ticked / primaryV,secondaryV,connection,taps,impedance,tempRise' && !document.getElementById('plateReviewOverlay'), 'the sheet: ' + got.sheet.join(' / '));
+      }
+      want(unitAnswers.xfmrSecondaryVAuto === undefined, 'the prompts\' marker goes with the value it stood for');
+      // review fix: the level read failing leaves the first read's values
+      {
+        const ocr = window.__plateOcr;
+        window.__plateOcr = async (b64, which) => { if (which === 'level') throw new Error('Could not decode image data'); return JSON.parse(JSON.stringify(plate.taken)); };
+        let rows2 = null;
+        try { await withDialogs({ choice: (o) => { if (o.id === 'plate-review') rows2 = o.rows; return 'cancel'; } }, async () => { await readDataPlate(); }); }
+        finally { window.__plateOcr = ocr; }
+        got.levelFailed = (rows2 || []).length;
+        want(got.levelFailed === 8, 'a failed level read: the first read\'s 8 values still offered (' + got.levelFailed + ')');
+      }
+      // a primary feed at another voltage: said, the row untouched
+      updateSource(0, 'energySource', 'Electrical 208V');
+      rows = null;
+      await withDialogs({ choice: (o) => { if (o.id === 'plate-review') { rows = o.rows; } return 'cancel'; } }, async () => { await readDataPlate(); });
+      got.mismatch = ((rows || []).find(r => r.field === 'primaryV') || {}).note;
+      want(/the primary feed row says 208V — check the feed/.test(got.mismatch || '') && sources[0].energySource === 'Electrical 208V' && unitAnswers.xfmrSecondaryV === '208/120', 'a different primary feed: ' + got.mismatch);
+      // no Data Plate photo yet: the camera, then the read
+      await resetAppState();
+      await xfmrPrompts('XF-543b', 'Standard Electrical', XFMR_BASE_184);
+      reads.length = 0;
+      let asked = false;
+      const rp = window.__askChoiceAuto;
+      window.__askChoiceAuto = (o) => { if (o.id === 'plate-review') { asked = true; return o.rows.filter(r => r.ticked).map(r => r.field); } return 'cancel'; };
+      try {
+        got.cam = await cameraTap184(() => readDataPlate(), await makePhotoFile('t543b'));
+        await waitFor(() => asked, 15000, 'the read after the photo');
+        await waitForPhotoWritesIdle(15000);
+      } finally { window.__askChoiceAuto = rp; }
+      want(!!got.cam && got.cam.capture === 'environment' && photoSlotTaken('equip_dataplate') && asked && unitAnswers.xfmrKva === '300', 'the camera, then the read: ' + JSON.stringify(got.cam) + ' ' + unitAnswers.xfmrKva);
+      // review fix: a camera closed without a photo, then the data plate photographed from its card: no read
+      {
+        await resetAppState();
+        await xfmrPrompts('XF-543c', 'Standard Electrical', XFMR_BASE_184);
+        let asked3 = false;
+        const rp3 = window.__askChoiceAuto;
+        window.__askChoiceAuto = (o) => { if (o.id === 'plate-review') asked3 = true; return 'cancel'; };
+        try {
+          await cameraTap184(() => readDataPlate(), null);   // the camera opened, nothing taken
+          await captureInto('equip_dataplate', await makePhotoFile('t543c'));
+          await settle(16);
+        } finally { window.__askChoiceAuto = rp3; }
+        want(!asked3 && photoSlotTaken('equip_dataplate'), 'a card photo after a closed camera reads nothing');
+      }
+      // the form changes while it reads: nothing filled, nothing asked
+      const kvaBefore = unitAnswers.xfmrKva;
+      window.__plateOcr = async (b64, which) => { beginNewFormSession(); return JSON.parse(JSON.stringify(plate.taken)); };
+      let asked2 = false;
+      const toasts = await withToasts(async () => { await withDialogs({ choice: (o) => { if (o.id === 'plate-review') asked2 = true; return 'cancel'; } }, async () => { await readDataPlate(); }); });
+      want(!asked2 && unitAnswers.xfmrKva === kvaBefore && toasts.some(t => /Data plate read not used/.test(t)), 'a changed form gets nothing: ' + toasts.join(' / '));
+      // the web app
+      window.__plateOcr = undefined;
+      const t2 = await withToasts(async () => { readDataPlate(); });
+      if (!inApp184()) want(t2.includes('Reading the data plate works in the iPad app.'), 'the web app says so: ' + t2.join(' / '));
+    } finally { window.__plateOcr = realOcr; }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
 
   const ALL_TESTS = [t1_sameNameDistinctExports, t2_reExportStability, t3_duplicateEntry,
     t4_crossLinkGate, t4b_hashGateHardAbort, t5_legacyKeyNotSilent, t6_keyFormat, t8_retakeThenDiscard,
@@ -20886,7 +21310,9 @@
     t526_appAnswersStayOpen,
     t527_aboutThisGenerator, t528_firePumpAndJockey, t529_splitsFeeds, t530_chillerPumpSheet, t531_coolingTower,
     t532_hotWaterBoiler, t533_feedwaterAndDaTank, t534_plateHeatExchanger, t535_group1ExportShape, t536_group1RealSheet,
-    t537_group1ReviewFixes];
+    t537_group1ReviewFixes,
+    t538_transformerPrimaryFeedFirst, t539_transformerPrimaryFeedLater, t540_transformerPhotoList, t541_nameplateFromThePrompts,
+    t542_plateReaderOnRealPlates, t543_readTheDataPlate];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the

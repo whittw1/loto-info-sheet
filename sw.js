@@ -1,4 +1,4 @@
-const CACHE_NAME = 'loto-collector-v7.177';
+const CACHE_NAME = 'loto-collector-v7.178';
 const URLS_TO_CACHE = [
   './',
   './index.html',

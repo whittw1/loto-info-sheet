@@ -161,6 +161,8 @@ if ('serviceWorker' in navigator) {
   .scan-input-row { display: flex; gap: 6px; align-items: stretch; }
   .scan-input-row > input { flex: 1; min-width: 0; }
   body.web-platform .scan-btn { display: none; }
+  body.web-platform .native-only { display: none !important; }   /* build 184: Read the data plate */
+  body.native-platform .web-only { display: none !important; }
   .btn-success { background: var(--success); }
   .btn-success:hover { background: var(--success-hover); }
   .btn-danger { background: var(--danger); }
@@ -604,7 +606,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b183</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b184</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -1339,7 +1341,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 183;
+const APP_BUILD = 184;
 
 // ============================================================================
 // DATA
@@ -5117,7 +5119,7 @@ function isDriveDeviceRow(s) { return isDriveDevice(s && s.deviceType) || isDcBu
 // and a feeder never on a drive or a DC bus (build 122 third / whole reviews).
 function liveRoleOf(s) {
   if (!s || !s.role || !/^Electrical\b/.test(String(s.energySource || ''))) return '';
-  if (!['feeder', 'secondaryMain', 'alternate'].includes(s.role)) return '';
+  if (!['feeder', 'primaryFeed', 'secondaryMain', 'alternate'].includes(s.role)) return '';
   return (s.role === 'feeder' && isDriveDeviceRow(s)) ? '' : s.role;
 }
 // loto-web's _is_drive_feeder, on the Location and Device alone.
@@ -5649,6 +5651,12 @@ function scrollToArcFlashSlot() {
 // isFeederRow) wins when the Location was edited.
 const SECONDARY_MAIN_RE = /^\s*Secondary\s+Main\s*:/i;
 const ALTERNATE_SOURCE_RE = /^\s*Alternate\s+Source\s*\(([^)]*)\)\s*:/i;
+// Build 184 (wilkins 2026-12-14): the primary feed, named as the secondary main
+// is — "Primary Feed: MDP-1 bkr 3" on the template's own Electrical row. loto-web
+// reads no role from it yet: it prints the Location as written and still finds
+// the primary by the nameplate's Primary V.
+const PRIMARY_FEED_RE = /^\s*Primary\s+Feed\s*:/i;
+function isPrimaryFeedRow(s) { return !!s && (liveRoleOf(s) === 'primaryFeed' || PRIMARY_FEED_RE.test(String(s.location || ''))); }
 function isSecondaryMainRow(s) { return !!s && (liveRoleOf(s) === 'secondaryMain' || SECONDARY_MAIN_RE.test(String(s.location || ''))); }
 function alternateSourceKindOf(s) {
   const m = ALTERNATE_SOURCE_RE.exec(String((s && s.location) || ''));
@@ -5663,6 +5671,7 @@ function sourceLocationForExport(src) {
   const role = liveRoleOf(src);   // a role counts only where the app reads it
   // what is left of a prefix the edit only broke ("Secondary Main MDP-2") goes
   if (role === 'feeder' && !/^\s*Feeder/i.test(loc)) return 'Feeder: ' + loc.trim();
+  if (role === 'primaryFeed' && !PRIMARY_FEED_RE.test(loc)) return 'Primary Feed: ' + loc.replace(/^\s*Primary\s+Feed\b\s*/i, '').trim();
   if (role === 'secondaryMain' && !SECONDARY_MAIN_RE.test(loc)) return 'Secondary Main: ' + loc.replace(/^\s*Secondary\s+Main\b\s*/i, '').trim();
   if (role === 'alternate' && !ALTERNATE_SOURCE_RE.test(loc) && String(src.altKind || '').trim()) {
     return 'Alternate Source (' + String(src.altKind).trim() + '): ' + loc.replace(/^\s*Alternate\s+Source\b\s*(\([^)]*\))?\s*/i, '').trim();
@@ -5675,6 +5684,7 @@ function isAlternateSourceRow(s) { return !!alternateSourceKindOf(s); }
 // not keep exporting as a feeder or a transformer's breaker.
 function sourceRoleOf(s) {
   if (isFeederRow(s)) return 'feeder';
+  if (isPrimaryFeedRow(s)) return 'primaryFeed';
   if (isSecondaryMainRow(s)) return 'secondaryMain';
   return isAlternateSourceRow(s) ? 'alternate' : '';
 }
@@ -5685,6 +5695,7 @@ function clearSourceRole(src) {
   const role = sourceRoleOf(src);
   const loc = String(src.location || '');
   if (role === 'feeder') src.location = loc.replace(/^\s*Feeder\b\s*:?\s*/i, '');
+  else if (role === 'primaryFeed') src.location = loc.replace(/^\s*Primary\s+Feed\b\s*:?\s*/i, '');
   else if (role === 'secondaryMain') src.location = loc.replace(/^\s*Secondary\s+Main\b\s*:?\s*/i, '');
   else if (role === 'alternate') src.location = loc.replace(/^\s*Alternate\s+Source\b\s*(\([^)]*\))?\s*:?\s*/i, '');
   delete src.role; delete src.altKind; delete src.feeds;
@@ -5696,7 +5707,7 @@ function roleClearable(src) {
   if (!src) return false;
   if (src.role) return true;
   const loc = String(src.location || '');
-  return /^\s*Feeder\b/i.test(loc) || SECONDARY_MAIN_RE.test(loc) || ALTERNATE_SOURCE_RE.test(loc);
+  return /^\s*Feeder\b/i.test(loc) || PRIMARY_FEED_RE.test(loc) || SECONDARY_MAIN_RE.test(loc) || ALTERNATE_SOURCE_RE.test(loc);
 }
 function clearSourceRoleAt(index) {
   const src = sources[index];
@@ -5857,6 +5868,7 @@ function syncKindSections(card) {
 // Each role's words: the card's line and button, and its noun in messages.
 const SOURCE_ROLES = {
   feeder: { line: 'loto-web reads this row as the breaker that feeds a drive', button: 'Not a feeder', noun: 'feeder' },
+  primaryFeed: { line: 'This row is the transformer’s primary feed', button: 'Not the primary feed', noun: 'primary feed' },
   secondaryMain: { line: 'loto-web reads this row as the transformer\u2019s secondary main', button: 'Not the secondary main', noun: 'secondary main' },
   alternate: { line: 'loto-web reads this row as an alternate source', button: 'Not an alternate source', noun: 'alternate source' }
 };
@@ -5874,6 +5886,13 @@ function sourceRoleBlock(src, i) {
 }
 // A row naming one of the unit's OWN breakers in its Location: never copied to a duplicate.
 function isUnitBreakerRow(s) { return isFeederRow(s) || isSecondaryMainRow(s) || isAlternateSourceRow(s); }
+// The primary feed as the template row it was before it was named (build 184: Duplicate)
+function plainPrimaryFeedRow(s) {
+  const row = { energySource: s.energySource, deviceType: '', location: '', verification: s.verification || 'Meter', quantity: 1,
+    duplicate: 'No', detail: '', collapsed: true, auto: true };
+  ensureSourceId(row);
+  return row;
+}
 // The kinds the unit's rows record, in the list's order (a kind typed by hand after them).
 function xfmrAltKindsRecorded(srcs) {
   const got = [...new Set((srcs || []).map(alternateSourceKindOf).filter(Boolean))];
@@ -5942,25 +5961,28 @@ async function askXfmrFeed(opts) {
   if (panelAnswer === 'cancel') { showToast('Not added: ' + opts.title + ' — the question was closed', true); return null; }
   const panel = typedOf(panelAnswer);   // typed text, never a button (build 123)
   if (!filled(panel)) return null;
+  // build 184: the primary feed may be a disconnect switch, not a breaker (opts.disconnect)
   const bkrAnswer = await askChoice({ id: opts.id + '-breaker', defaultValue: '', kind, title: opts.title + ': the breaker',
-    html: html`Its breaker number in ${one(panel)}.`,
+    html: opts.disconnect ? html`Its breaker number in ${one(panel)}. Fed through a disconnect switch instead? Tap Disconnect switch.` : html`Its breaker number in ${one(panel)}.`,
     input: { type: 'text', placeholder: 'e.g. 1', valid: filled },
-    choices: [{ label: 'Next', needsInput: true, primary: true }, { value: '', label: 'No number' }, { value: 'skip', label: 'Skip' }] });
+    choices: [{ label: 'Next', needsInput: true, primary: true }, { value: '', label: 'No number' }]
+      .concat(opts.disconnect ? [{ value: 'disconnect', label: 'Disconnect switch' }] : []).concat([{ value: 'skip', label: 'Skip' }]) });
   if (bkrAnswer === 'cancel') return closed(one(panel));
   if (bkrAnswer === 'skip') return null;
-  const bkr = typedOf(bkrAnswer) || '';   // No number: ''
+  const device = (opts.disconnect && bkrAnswer === 'disconnect') ? 'Disconnect' : 'Breaker';
+  const bkr = device === 'Disconnect' ? '' : (typedOf(bkrAnswer) || '');   // No number: ''
   const text = one(panel) + (one(bkr) ? ' bkr ' + one(bkr) : '');
-  const MAIN = ['208V', '240V', '480V'];
+  const MAIN = opts.voltages || ['208V', '240V', '480V'];
   for (let round = 0; round < 50; round++) {
     const v = await askChoice({ id: opts.id + '-voltage', defaultValue: 'skip', kind, title: opts.title + ': the voltage',
       html: html`The voltage at ${text}.`,
       choices: MAIN.map(x => ({ value: x, label: x })).concat([{ value: 'other', label: 'Other…' }, { value: 'skip', label: 'Skip' }]) });
-    if (MAIN.includes(v)) return { text, voltage: v };
+    if (MAIN.includes(v)) return { text, voltage: v, device };
     if (v === 'cancel') return closed(text);
     if (v !== 'other') return null;
     const ov = await askChoice({ id: 'other-voltage', defaultValue: 'back', title: 'Other voltage', html: 'Pick the voltage on the data plate.',
       choices: otherVoltageChoices().map(x => ({ value: x, label: x })).concat([{ value: 'back', label: 'Back' }]) });
-    if (otherVoltageChoices().includes(ov)) return { text, voltage: ov };
+    if (otherVoltageChoices().includes(ov)) return { text, voltage: ov, device };
   }
   showToast('Not added: no voltage was picked for ' + text, true);   // never dropped without a word
   return null;
@@ -5982,6 +6004,7 @@ async function addSecondaryMain() {
     html: html`The panel or switch the secondary feeds, as labelled. Its breaker and voltage come next.`, placeholder: 'e.g. MDP-2' });
   if (!r || getEquipType() !== 'Transformer') return null;
   addXfmrRow('Secondary Main: ' + r.text, r.voltage, 'secondaryMain');
+  prefillXfmrVoltage('xfmrSecondaryV', r.voltage);   // build 184
   renderSources();
   renderUnitQuestions(true);
   autoSaveCurrent();
@@ -6025,11 +6048,615 @@ async function askXfmrOtherSources() {
 }
 // Asked once the template's voltage is settled (afterTemplateVoltage), on the
 // Transformer type only; a unit that already answered is not asked again.
+// Build 184: then one list of the photos still to take (openXfmrPhotoList).
 async function maybeAskTransformer() {
   if (getEquipType() !== 'Transformer') return;
-  if (!sources.some(isSecondaryMainRow)) await addSecondaryMain();
+  const session = formSession;
+  let asked = false;
+  if (!sources.some(isSecondaryMainRow)) { asked = true; await addSecondaryMain(); }
+  if (getEquipType() !== 'Transformer' || session !== formSession) return;
+  if (!sources.some(isAlternateSourceRow) && !unitAnswers.xfmrAltNone) { asked = true; await askXfmrOtherSources(); }
+  if (getEquipType() !== 'Transformer' || session !== formSession) return;
+  // only after the questions ran (a unit opened again, or a template changed with
+  // everything answered, isn't handed the list), and only with a photo missing
+  if (asked && xfmrPhotoItems().some(it => !it.done)) await openXfmrPhotoList();
+}
+
+// ---- The primary feed (build 184) ---------------------------------------------
+// wilkins 2026-12-14: "why is the secondary first instead of the primary feed",
+// "Why doesnt the prompt ask about the primary at all". The template's one
+// Electrical row IS the primary feed, but its only question was the generic
+// "Pick the voltage for Standard Electrical". On the Transformer type that
+// question is now "Primary feed": the panel (or switch), its breaker — or a
+// disconnect switch — and its voltage, the secondary main's three steps. The
+// answers fill the template's own row: Device Breaker (or Disconnect), Location
+// "Primary Feed: MDP-1 bkr 3". Skip (or closing it) asks today's voltage instead.
+const PRIMARY_FEED_VOLTAGES = ['208V', '240V', '480V', '4160V'];
+function askPrimaryFeedAnswer() {
+  return askXfmrFeed({ id: 'xfmr-primary-feed', title: 'Primary feed', disconnect: true, voltages: PRIMARY_FEED_VOLTAGES,
+    html: html`The panel or switch that feeds this transformer, as labelled. Its breaker and voltage come next.`, placeholder: 'e.g. MDP-1' });
+}
+// The row an answer fills: the template's own Electrical row (automatic, no role,
+// not a drive or a DC bus, not a row an equipment sheet added) — else, for "+ Add
+// the primary feed", the first such row of any kind (it asks first if it's touched).
+// Review fix: a row the tech kept through a template change comes BEFORE the new
+// template's rows, and the template's question must never fill that one.
+function plainElectricalRow(s) {
+  return !!s && /^Electrical(?:\s|$)/.test(String(s.energySource || '')) && !sourceRoleOf(s) && !isDriveDeviceRow(s) && !s._sheetRow;
+}
+function templatePrimaryRow() { return sources.findIndex(s => plainElectricalRow(s) && isAutoElectricalRow(s)); }
+function primaryFeedCandidate() {
+  const own = templatePrimaryRow();
+  return own >= 0 ? own : sources.findIndex(plainElectricalRow);
+}
+// The candidate holds the tech's own work (a Location, a Device ID, a photo, any
+// edit of theirs): ask before it is named
+function primaryFeedRowTouched(i) {
+  const s = sources[i];
+  return !!s && (!!s.userEdited || !!String(s.location || '').trim() || !!String(s.deviceId || '').trim() || sourcePhotoTaken(i));
+}
+function fillPrimaryFeedRow(i, r) {
+  const s = sources[i];
+  s.energySource = 'Electrical ' + r.voltage;
+  s.deviceType = r.device || 'Breaker';
+  s.location = 'Primary Feed: ' + r.text;
+  s.role = 'primaryFeed';
+  if (!s.verification) s.verification = 'Meter';
+  delete s._voltagePick;
+  s.auto = false;   // review fix: no longer the template's untouched row (the generic voltage never re-sets it)
+  markSourceEdited(i);
+  prefillXfmrVoltage('xfmrPrimaryV', r.voltage);
+}
+// After the template on a new transformer (applyTemplate): asked in place of the voltage.
+async function askPrimaryFeedForTemplate(template) {
+  const session = formSession;
+  const r = await askPrimaryFeedAnswer();
+  if (session !== formSession || getEquipType() !== 'Transformer' || getTemplate() !== template) return;
+  const i = templatePrimaryRow();   // only the template's own row
+  if (!r || i < 0) { promptForTemplateVoltage(template); return; }   // Skip: today's voltage question
+  fillPrimaryFeedRow(i, r);
+  renderSources();
+  renderUnitQuestions(true);
+  autoSaveCurrent();
+  showToast('Primary feed: ' + r.text);
+  afterTemplateVoltage();
+}
+// The section's "+ Add the primary feed" (a unit saved before build 184, or Skipped)
+async function addPrimaryFeed() {
+  if (getEquipType() !== 'Transformer' || sources.some(isPrimaryFeedRow)) return null;
+  const session = formSession;
+  const r = await askPrimaryFeedAnswer();
+  if (!r || session !== formSession || getEquipType() !== 'Transformer' || sources.some(isPrimaryFeedRow)) return null;
+  let i = primaryFeedCandidate();
+  if (i >= 0 && primaryFeedRowTouched(i)) {
+    const s = sources[i];
+    const v = await askChoice({ id: 'xfmr-primary-which', defaultValue: 'cancel', title: 'Primary feed: which row?',
+      html: html`Is source #${i + 1} (${s.energySource}${s.deviceType ? ' · ' + s.deviceType : ''}${String(s.location || '').trim() ? ' · ' + s.location : ''}) the primary feed? Yes renames it <strong>Primary Feed: ${r.text}</strong>.`,
+      choices: [{ value: 'this', label: 'Yes, it is', primary: true }, { value: 'new', label: 'No, add a row' }, { value: 'cancel', label: 'Cancel' }] });
+    if ((v !== 'this' && v !== 'new') || session !== formSession || sources.some(isPrimaryFeedRow)) return null;   // only Yes renames
+    if (v === 'new') i = -1;
+    else if (sources[i] !== s) i = sources.indexOf(s);   // the rows moved while it asked
+  }
+  if (i < 0) {
+    i = addXfmrRow('Primary Feed: ' + r.text, r.voltage, 'primaryFeed');
+    sources[i].deviceType = r.device || 'Breaker';
+    prefillXfmrVoltage('xfmrPrimaryV', r.voltage);
+  } else fillPrimaryFeedRow(i, r);
+  renderSources();
+  renderUnitQuestions(true);
+  autoSaveCurrent();
+  showToast('Primary feed: ' + r.text + ' — photograph its ' + (r.device === 'Disconnect' ? 'disconnect' : 'breaker'));
+  return r;
+}
+
+// ---- The nameplate's voltages from the prompts (build 184) --------------------
+// The voltage picked for the primary feed / the secondary main goes into the
+// nameplate's Primary V / Secondary V box while that box is blank ("480V" →
+// "480"). <key>Auto (xfmrPrimaryVAuto, xfmrSecondaryVAuto) remembers what the
+// app put there, so the data plate read may replace it ("208" → "208Y/120")
+// without asking, where a value the tech typed is only replaced if they tick it.
+function prefillXfmrVoltage(key, voltage) {
+  const v = String(voltage || '').replace(/\s*V$/i, '').trim();
+  if (!v || String(unitAnswers[key] || '').trim()) return;
+  unitAnswers[key] = v;
+  unitAnswers[key + 'Auto'] = v;
+}
+// The box still holds what the app put there (not the tech's own value)
+function xfmrPrefilled(a, key) {
+  const p = a && a[key + 'Auto'];
+  return !!p && String(a[key] || '') === String(p);
+}
+
+// ---- Photograph each breaker (build 184) ---------------------------------------
+// wilkins 2026-12-14: "Why cant this prompt ask for a photo of each when I am
+// through entering information?" After the source questions, one list: the
+// primary feed, the secondary main and each alternate source, then the data plate
+// and the arc flash label. The iPad opens the camera only from a tap, so it is a
+// list with a camera button per photo, not a chain of questions. Each photo goes
+// into that row's own slot — the card's photo button stays and shows the same
+// photo. Also from the section's "Photograph each breaker".
+function xfmrPhotoItems() {
+  const items = [];
+  sources.forEach((s, i) => {
+    const role = sourceRoleOf(s);
+    if (!['primaryFeed', 'secondaryMain', 'alternate'].includes(role) || !sourceExpectsPhoto(s)) return;
+    const title = role === 'alternate' ? alternateSourceKindOf(s) : (role === 'primaryFeed' ? 'Primary feed' : 'Secondary main');
+    const place = String(sourceLocationForExport(s)).replace(/^[^:]*:\s*/, '');
+    const volts = String(s.energySource || '').replace(/^Electrical\s*/, '');
+    items.push({ src: s, title, sub: [place, volts].filter(Boolean).join(' · '), done: sourcePhotoTaken(i) });
+  });
+  const inApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  items.push({ slot: 'equip_dataplate', title: 'Data plate', sub: inApp ? 'The transformer’s nameplate — then Read the data plate fills the nameplate boxes.' : 'The transformer’s nameplate.',
+    done: photoSlotTaken('equip_dataplate') });
+  if (arcFlashAskedFor(getEquipType(), getTemplate())) {
+    items.push({ slot: 'equip_arcflash', title: 'Arc flash label', sub: unitAnswers.arcFlashNone ? 'Marked: no label on it' : 'Or No label, if there is none',
+      done: photoSlotTaken('equip_arcflash') || !!unitAnswers.arcFlashNone, noLabel: true });
+  }
+  return items;
+}
+function xfmrItemSlot(it) {
+  if (it.slot) return it.slot;
+  const i = sources.indexOf(it.src);
+  return i >= 0 ? 'source_' + i : null;
+}
+let _xfmrPhotoItems = null;
+function openXfmrPhotoList() {
+  const items = xfmrPhotoItems();
+  if (typeof window.__askChoiceAuto === 'function') {
+    let v;
+    try { v = window.__askChoiceAuto({ id: 'xfmr-photos', items: items.map(it => ({ title: it.title, sub: it.sub, done: it.done })) }); } catch (e) { v = 'later'; }
+    return Promise.resolve(v);
+  }
+  closeXfmrPhotoList();
+  const overlay = document.createElement('div');
+  overlay.className = 'dialog-overlay';
+  overlay.id = 'xfmrPhotoOverlay';
+  overlay.style.display = 'flex';
+  overlay.onclick = (e) => { if (e.target === overlay) closeXfmrPhotoList(); };   // tap outside = Later
+  document.body.appendChild(overlay);
+  paintXfmrPhotoList();
+  return Promise.resolve('open');
+}
+function closeXfmrPhotoList() {
+  const o = document.getElementById('xfmrPhotoOverlay');
+  if (o) o.remove();
+  _xfmrPhotoItems = null;
+}
+const CAMERA_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>';
+function paintXfmrPhotoList() {
+  const ov = document.getElementById('xfmrPhotoOverlay');
+  if (!ov) return;
+  const items = _xfmrPhotoItems = xfmrPhotoItems();
+  const done = items.filter(it => it.done).length;
+  const btn = 'min-height:44px;padding:0 14px;font-size:14px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;';
+  ov.innerHTML = html`<div class="dialog" style="max-width:560px;width:100%;">
+    <h3 style="margin:0 0 4px 0;">Photograph each breaker</h3>
+    <div style="font-size:13px;color:var(--text-dim);margin:0 0 8px;line-height:1.45;">Tap a camera to take that photo. Each one goes on its own row &mdash; the camera on each source card stays.</div>
+    <div style="max-height:60vh;overflow-y:auto;">${items.map((it, n) => html`<div id="xfp_row_${n}" style="display:flex;align-items:center;gap:10px;padding:10px 0;${n < items.length - 1 ? 'border-bottom:1px solid var(--border);' : ''}">
+      <div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:700;">${it.title}</div><div style="font-size:12px;color:var(--text-dim);line-height:1.35;">${it.sub}</div></div>
+      ${it.done ? html`<span id="xfp_done_${n}" style="color:#1f7a4d;font-weight:700;font-size:14px;white-space:nowrap;">&#10003; ${it.slot === 'equip_arcflash' && unitAnswers.arcFlashNone && !photoSlotTaken('equip_arcflash') ? 'No label' : 'Taken'}</span>` : ''}
+      ${it.noLabel && !it.done ? html`<button type="button" class="btn btn-outline" id="xfp_none_${n}" onclick="xfmrPhotoNoLabel()" style="${btn}">No label</button>` : ''}
+      ${it.done && (it.slot !== 'equip_arcflash' || photoSlotTaken('equip_arcflash'))
+        ? html`<button type="button" class="btn btn-outline" id="xfp_view_${n}" onclick="xfmrPhotoView(${n})" style="${btn}">View</button>`
+        : html`<button type="button" class="btn btn-primary" id="xfp_take_${n}" onclick="xfmrPhotoTake(${n})" style="${btn}">${raw(CAMERA_SVG)} Take photo</button>`}
+    </div>`)}</div>
+    <div style="display:flex;align-items:center;gap:8px;padding-top:12px;">
+      <span id="xfp_count" style="flex:1;font-size:13px;color:var(--text-dim);">${done} of ${items.length} done</span>
+      <button type="button" class="btn btn-outline" id="xfp_later" onclick="closeXfmrPhotoList()" style="${btn}">Later</button>
+      <button type="button" class="btn btn-primary" id="xfp_close" onclick="closeXfmrPhotoList()" style="${btn}">Done</button>
+    </div></div>`;
+}
+// The camera straight from the tap (iOS opens it only inside a user gesture): an
+// input of our own with capture="environment", handed to handlePhoto as the
+// card's input would be — the same slot, the same save.
+function openCameraInto(slotId, onCancel) {
+  if (!slotId || refuseIfDuplicateCopying()) return null;
+  autoSaveCurrent();   // the camera is when iOS likes to reload the page (build 91)
+  // an earlier one the camera closed on without a word (iOS before 16.4 sends no 'cancel')
+  document.querySelectorAll('input.camera-once').forEach(el => el.remove());
+  const input = document.createElement('input');
+  input.className = 'camera-once';
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.setAttribute('capture', 'environment');
+  input.style.display = 'none';
+  input.onchange = function () { try { handlePhoto(input, slotId); } finally { setTimeout(() => input.remove(), 0); } };
+  input.addEventListener('cancel', () => { if (onCancel) onCancel(); input.remove(); });   // the camera closed with no photo
+  document.body.appendChild(input);
+  input.click();
+  return input;
+}
+function xfmrPhotoTake(n) {
+  const it = (_xfmrPhotoItems || [])[n];
+  const slot = it && xfmrItemSlot(it);
+  if (!slot) { showToast('That row is gone — the list is up to date now', true); paintXfmrPhotoList(); return; }
+  openCameraInto(slot);
+}
+function xfmrPhotoView(n) {
+  const it = (_xfmrPhotoItems || [])[n];
+  const slot = it && xfmrItemSlot(it);
+  if (slot) takePhoto(slot);   // a taken photo opens its View / Retake dialog, as on the card
+}
+function xfmrPhotoNoLabel() { setArcFlashNone(true); paintXfmrPhotoList(); }
+
+// ---- Read the data plate (build 184) -------------------------------------------
+// wilkins 2026-12-14: the nameplate "could be populated by … scanning the data
+// plate", offline; and a scan that only transposes the text is "not really
+// helpful". The six per-box cameras (each pasted the WHOLE plate into one box)
+// are gone; one "Read the data plate" reads the Data Plate photo with the iPad's
+// own text recognition (Apple Vision, on the device — no signal needed) and SORTS
+// the text into the fields: the number after KVA, the HV/PRI and LV/SEC voltages,
+// %Z / IMP / IZ, the °C before RISE (never the insulation class), the K-Factor,
+// the taps ("+2x2.5% -4x2.5%", or counted from a tap-voltage table), and the
+// Connection worked out (DELTA, a "Y" secondary, or a three-phase 208/120 with
+// no H0 terminal). Tested 2026-12-14 on five real plates (Palo Alto QL13B and
+// NL03B, Eaton; Atlanta NX-AG-6, EX-AB-1, NX-AB-1, Powersmiths) and 30 worse
+// copies: no wrong value came up ticked (docs/plate-reader-test-2026-12-14 in
+// the Desktop project folder).
+// - Vision reads a table column by column, so a value is matched to its label by
+//   where it sits: the lines are turned level by their median slant (the plugin
+//   gives each line's width and top corners since build 184) and paired by row.
+// - The photo is read twice — as taken, and turned level by that slant — and a
+//   value the two reads disagree on comes up UNticked, marked check (Vision's own
+//   confidence was 1.0 on a "4.72%" read as "4.12%"). Taps counted from a voltage
+//   table come up unticked too: one missed row changes the count.
+// - Nothing is filled until it is ticked; a value the tech typed is offered
+//   unticked; the app's own prefill (xfmrPrimaryVAuto …) is replaced when ticked.
+const PLATE_STD_V = [120, 208, 240, 277, 380, 400, 415, 480, 600, 2400, 4160, 4800, 7200, 12470, 13200, 13800, 24940, 34500];
+const PLATE_RISES = [55, 65, 80, 115, 130, 150];
+const PLATE_TAP_STEPS = ['2.5', '5', '2', '3', '1.25'];
+// [field, label, unit answer, list (a select's choices)]
+const PLATE_FIELDS = [['kva', 'kVA', 'xfmrKva'], ['primaryV', 'Primary V', 'xfmrPrimaryV'], ['secondaryV', 'Secondary V', 'xfmrSecondaryV'],
+  ['connection', 'Connection', 'xfmrConnection', 'xfmrConnections'], ['taps', 'Taps', 'xfmrTaps'], ['impedance', 'Impedance %', 'xfmrImpedance'],
+  ['tempRise', 'Temperature rise', 'xfmrTempRise', 'xfmrTempRises'], ['kFactor', 'K-Factor', 'xfmrKFactor']];
+const plateNum = s => parseFloat(String(s).replace(',', '.'));
+// A percentage whose % was read as a digit: "4.896" (4.8%); plates print 1–2 decimals
+function platePct(t) {
+  let v = String(t).replace(',', '.').replace(/\s*%$/, '');
+  const dec = (v.split('.')[1] || '');
+  if (dec.length >= 3 && /96$/.test(v)) v = v.slice(0, -2);
+  else if (dec.length >= 3 && /9$/.test(v)) v = v.slice(0, -1);
+  return String(parseFloat(v));
+}
+// A tap step whose % was read as a digit: "2.59" → 2.5
+function plateTapStep(t) {
+  const v = String(t).replace(',', '.');
+  if (PLATE_TAP_STEPS.includes(v)) return v;
+  return PLATE_TAP_STEPS.find(s => v.startsWith(s) && v.length === s.length + 1) || v;
+}
+// The plate's slant: the median of its wider lines' top edges (radians, Vision's y-up frame)
+function plateSlant(r) {
+  const W = r.W || 1, H = r.H || 1;
+  const sl = (r.blocks || []).filter(b => b && b.w > 0.08 && b.trx != null && b.tlx != null)
+    .map(b => Math.atan2((b.try - b.tly) * H, (b.trx - b.tlx) * W)).sort((a, b) => a - b);
+  return sl.length ? sl[sl.length >> 1] : 0;
+}
+// The lines in pixels, turned level, so a label and its value on one printed row share a y
+function plateLines(r) {
+  const W = r.W || 1, H = r.H || 1, a = plateSlant(r);
+  const c = Math.cos(a), s = Math.sin(a);
+  return (r.blocks || []).filter(b => b && String(b.text || '').trim()).map(b => {
+    const w = b.w || 0, px = (b.x + w / 2) * W, py = b.y * H;   // centre, y up
+    return { text: String(b.text).trim(), cx: px * c + py * s, cy: -px * s + py * c,
+      left: b.x * W * c + py * s, right: (b.x + w) * W * c + py * s, h: (b.h || 0) * H };
+  });
+}
+// The block on the label's printed row nearest it (to the right first)
+function plateOnRow(lines, label, test, opts) {
+  opts = opts || {};
+  const tol = Math.max(label.h, 12) * (opts.tol || 0.6);
+  let best = null;
+  for (const b of lines) {
+    if (b === label || !test(b.text)) continue;
+    const dy = Math.abs(b.cy - label.cy);
+    if (dy > tol) continue;
+    const dx = b.cx >= label.cx ? b.left - label.right : (label.left - b.right) + (opts.leftPenalty == null ? 400 : opts.leftPenalty);
+    if (dx < -20) continue;
+    const score = dx + dy * 4;
+    if (!best || score < best.score) best = { b, score };
+  }
+  return best && best.b;
+}
+// The nearest label of a kind to a block (a row counts more than a column); a
+// block that holds its own label ("PRI VOLTS 480 DELTA", "HV 480") is nearest
+function plateNearestLabel(lines, blk, re) {
+  let best = null;
+  for (const b of lines) {
+    if (!re.test(b.text)) continue;
+    const d = b === blk ? 0 : Math.hypot((b.cx - blk.cx) * 0.5, (b.cy - blk.cy) * 2);
+    if (!best || d < best.d) best = { b, d };
+  }
+  return best;
+}
+// One read ({ text, blocks, W, H }) → { field: { value, from, how } }
+function readPlateText(r) {
+  const L = plateLines(r);
+  const all = L.map(b => b.text).join(' \n ');
+  const F = {};
+  const set = (k, value, from, how) => { if (value != null && value !== '' && !F[k]) F[k] = { value: String(value), from: from, how: how || 'read' }; };
+  // kVA: label then number only — a neighbouring tag's "45KVA" is never taken ("KUA" is a misread)
+  for (const b of L) {
+    const m = /\bk\s?[vu]\s?a\b\s*[:.]?\s*(\d{1,5}(?:[.,]\d+)?)\b/i.exec(b.text);
+    if (m) { set('kva', plateNum(m[1]), b.text); break; }
+  }
+  if (!F.kva) for (const b of L.filter(b => /^\s*k\s?[vu]\s?a\s*[:.]?\s*$/i.test(b.text))) {
+    const v = plateOnRow(L, b, t => /^\d{1,5}(?:[.,]\d+)?$/.test(t));
+    if (v) { set('kva', plateNum(v.text), b.text + ' … ' + v.text); break; }
+  }
+  // Secondary: two voltages with a "/" ("208Y/120", "208/120", "480Y/277"), nearest a SEC / LV label
+  const SEC_RE = /\b(\d{3})\s*(Y?)\s*\/\s*(\d{3})\b(?!\s*(?:K|LB|KG))/i;
+  const SEC_LABEL = /\b(SEC(?:ONDARY)?|LV|L\.V\.|X\s?V)\b/i, PRI_LABEL = /\b(PRI(?:M(?:ARY)?)?|HV|H\.V\.)\b|^PRI/i;
+  const secs = L.filter(b => SEC_RE.test(b.text) && !/[a-z]{3}\/|\/\d{4}/i.test(b.text));
+  let secBlk = null;
+  if (secs.length) {
+    secBlk = secs.map(b => ({ b, l: plateNearestLabel(L, b, SEC_LABEL) })).sort((x, y) => (x.l ? x.l.d : 1e9) - (y.l ? y.l.d : 1e9))[0].b;
+    const m = SEC_RE.exec(secBlk.text);
+    set('secondaryV', m[1] + (m[2] ? 'Y' : '') + '/' + m[3], secBlk.text);
+  }
+  // Primary: a standard voltage nearest a PRI / Prim. Volts / HV label — never a
+  // "10 KV" insulation level, a SEC value or a tap-table number
+  const priCands = [];
+  for (const b of L) {
+    if (b === secBlk || /\bK\s?V\b|\bKJ\b|\bKI\b/i.test(b.text)) continue;
+    const m = /(?:^|[^\d.\/-])(\d{3,5})\s*(DELTA|WYE|Y\b|V\b|VOLTS?)?(?![\d\/.-])/i.exec(' ' + b.text);
+    if (!m || !PLATE_STD_V.includes(+m[1])) continue;
+    const pri = plateNearestLabel(L, b, PRI_LABEL), sec = plateNearestLabel(L, b, SEC_LABEL), tap = plateNearestLabel(L, b, /\b(TAP|VOLTAGE)\b/i);
+    if (!pri || (sec && sec.d < pri.d) || (tap && tap.d < pri.d)) continue;
+    priCands.push({ b, d: pri.d, v: +m[1], word: (m[2] || '').toUpperCase(), label: pri.b.text });
+  }
+  priCands.sort((x, y) => x.d - y.d);
+  const pri = priCands[0];
+  if (pri) set('primaryV', pri.v, pri.label === pri.b.text ? pri.b.text : pri.label + ' … ' + pri.b.text);
+  // Impedance: "IMPEDANCE 5.1%", "4.34 % IMP. @ 170 °C" (never the number after @),
+  // a lone "4.72%", or a decimal on an IMP / IZ label's row (not IZ0)
+  const IMP_LABEL = /\b(IMP(?:EDANCE)?|IZ|%\s*Z|Z\s*%)\b(?!\s*0)|^IZ\s*%/i;
+  for (const b of L) {
+    const m = /\b(?:IMP(?:EDANCE)?|%\s*Z|IZ)\b\s*[:%]?\s*(\d{1,2}[.,]\d{1,3})\s*%/i.exec(b.text) || /(\d{1,2}[.,]\d{1,3})\s*%\s*(?:IMP|Z\b)/i.exec(b.text);
+    if (m) { set('impedance', platePct(m[1]), b.text); break; }
+  }
+  if (!F.impedance) {
+    const pc = L.filter(b => /^\d{1,2}[.,]\d{1,3}\s*%$/.test(b.text) && plateNum(b.text) >= 1 && plateNum(b.text) <= 15);
+    if (pc.length === 1) set('impedance', platePct(pc[0].text), pc[0].text);
+  }
+  if (!F.impedance) for (const lab of L.filter(b => IMP_LABEL.test(b.text) && !/IZ\s*[0O]/i.test(b.text))) {
+    const v = plateOnRow(L, lab, t => /^\d{1,2}[.,]\d{1,3}\s*%?$/.test(t) && plateNum(t) >= 1 && plateNum(t) <= 15, { leftPenalty: 0, tol: 1 });
+    if (v) { set('impedance', platePct(v.text), v.text + ' … ' + lab.text); break; }
+  }
+  // Temperature rise: the °C before RISE, else the °C on the RISE label's row
+  for (const b of L) {
+    const m = /(\d{2,3})\s*°?\s*C\s*RISE/i.exec(b.text);
+    if (m && PLATE_RISES.includes(+m[1])) { set('tempRise', m[1] + ' C', b.text); break; }
+  }
+  if (!F.tempRise) for (const lab of L.filter(b => /\bRISE\b/i.test(b.text))) {
+    const v = plateOnRow(L, lab, t => /^(\d{2,3})\s*°?\s*C$/i.test(t.replace(/\s+/g, ' ')));
+    if (v && PLATE_RISES.includes(parseInt(v.text, 10))) { set('tempRise', parseInt(v.text, 10) + ' C', lab.text + ' … ' + v.text); break; }
+  }
+  // K-Factor: "K-Factor K7", "K-FACTOR: 13"
+  const km = /K\s?-?\s?FACTOR\s*[:=]?\s*K?\s?-?\s?(\d{1,2})\b/i.exec(all);
+  if (km) set('kFactor', +km[1], km[0]);
+  // Taps: "+2x2.5% -4x2.5%", else counted from a tap-voltage table (504 492 480 468 …)
+  const tm = /\+\s*(\d)\s*[x×]\s*(\d(?:[.,]\d+)?)\s*%?\s*[-–]\s*(\d)\s*[x×]\s*(\d(?:[.,]\d+)?)/i.exec(all);
+  if (tm) set('taps', tm[1] + ' x ' + plateTapStep(tm[2]) + '% FCAN, ' + tm[3] + ' x ' + plateTapStep(tm[4]) + '% FCBN', tm[0]);
+  else if (F.primaryV) {
+    const P = +F.primaryV.value;
+    const vs = [...new Set(L.filter(b => /^\d{3,5}$/.test(b.text)).map(b => +b.text).filter(v => Math.abs(v - P) <= P * 0.12))].sort((x, y) => y - x);
+    if (vs.includes(P) && vs.length >= 3) {
+      const diffs = vs.slice(1).map((v, i) => vs[i] - v);
+      const step = diffs.slice().sort((x, y) => diffs.filter(d => d === y).length - diffs.filter(d => d === x).length)[0];
+      const up = (vs[0] - P) / step, down = (P - vs[vs.length - 1]) / step;
+      const whole = x => Math.abs(x - Math.round(x)) < 0.05, pct = Math.round(step / P * 1000) / 10;
+      if (step > 0 && whole(up) && whole(down) && pct > 0)
+        set('taps', Math.round(up) + ' x ' + pct + '% FCAN, ' + Math.round(down) + ' x ' + pct + '% FCBN', 'the tap table ' + vs.join(' '), 'worked out');
+    }
+  }
+  // Connection, worked out: DELTA / WYE words, a "Y" secondary, or a three-phase
+  // L-L / L-N secondary (208/120, 480/277 → wye) with no H0 terminal (→ delta primary)
+  const ratio = F.secondaryV ? F.secondaryV.value.replace('Y', '').split('/').map(Number) : null;
+  const sq3 = !!ratio && Math.abs(ratio[0] / ratio[1] - Math.sqrt(3)) < 0.05;
+  const three = sq3 || /THREE\s*PHASE|\b3\s*PH|\bPhases?\s*:?\s*3\b/i.test(all) || L.some(b => /^Phases?\s*:?$/i.test(b.text) && plateOnRow(L, b, t => t === '3'));
+  let p = null, s = null;
+  const why = [];
+  if (pri && pri.word === 'DELTA') { p = 'Delta'; why.push('the primary says DELTA'); }
+  else if (pri && /WYE|^Y$/.test(pri.word)) { p = 'Wye'; why.push('the primary says WYE'); }
+  else if (three && !/\bH\s?[0O]\b/.test(all)) { p = 'Delta'; why.push('three-phase with no H0 terminal'); }
+  if (F.secondaryV) {
+    if (/Y/.test(F.secondaryV.value)) { s = 'Wye'; why.push('the Y in ' + F.secondaryV.value); }
+    else if (three && sq3) { s = 'Wye'; why.push(F.secondaryV.value + ' is line-to-line over line-to-neutral'); }
+  }
+  if (p && s) set('connection', p + '-' + s, why.join(', '), 'worked out');
+  return F;
+}
+// The two reads (as taken, turned level) → what is offered: a value they disagree
+// on comes unticked (the level read's value, the other named); a tap count from a
+// table comes unticked.
+function combinePlateReads(a, b) {
+  const out = {};
+  PLATE_FIELDS.forEach(([k]) => {
+    const x = a && a[k], y = b && b[k];
+    if (!x && !y) return;
+    if (x && y && x.value !== y.value) out[k] = Object.assign({}, y, { check: 'the two reads disagree: ' + y.value + ' or ' + x.value + ' — check the plate' });
+    else out[k] = Object.assign({}, y || x);
+    if (k === 'taps' && out[k].how === 'worked out' && !out[k].check) out[k].check = 'counted from the tap table — check the count';
+  });
+  return out;
+}
+// The value a nameplate box holds now, as the plate would say it
+function plateBoxValue(a, key, list) {
+  const v = String(a[key] || '');
+  return list && v === 'Other' ? String(a[key + 'Other'] || '') : v;
+}
+const plateSame = (x, y) => String(x || '').replace(/\s+/g, '').replace(/%$/, '').toLowerCase() === String(y || '').replace(/\s+/g, '').replace(/%$/, '').toLowerCase();
+// The review's rows: what each found value would do to its box
+function plateReviewRows(found, a) {
+  const rowVolts = (pred) => { const s = sources.find(pred); return s ? String(s.energySource || '').replace(/^Electrical\s*/, '') : ''; };
+  const priFeedV = rowVolts(isPrimaryFeedRow), secMainV = rowVolts(isSecondaryMainRow);
+  return PLATE_FIELDS.filter(([k]) => found[k]).map(([k, label, key, list]) => {
+    const f = found[k], cur = plateBoxValue(a, key, list);
+    const notes = [];
+    let ok = '';
+    if (f.check) notes.push(f.check);
+    if (k === 'primaryV' && priFeedV) {
+      if (plateNum(priFeedV) === plateNum(f.value)) ok = 'matches the primary feed (' + priFeedV + ')';
+      else notes.push('the primary feed row says ' + priFeedV + ' — check the feed');
+    }
+    if (k === 'secondaryV' && secMainV && plateNum(secMainV) !== plateNum(f.value)) notes.push('the secondary main row says ' + secMainV + ' — check it');
+    const same = !!cur && plateSame(cur, f.value);
+    const typed = !!cur && !same && !xfmrPrefilled(a, key);
+    if (cur && !same) notes.push('replaces “' + cur + '”' + (typed ? '' : ' (from the prompts)'));
+    return { field: k, label, key, value: f.value, from: (f.how === 'worked out' ? 'worked out: ' : 'from “') + f.from + (f.how === 'worked out' ? '' : '”'),
+      note: notes.join(' · '), ok, same, ticked: !same && !f.check && !typed };
+  });
+}
+function askPlateReview(rows) {
+  if (typeof window.__askChoiceAuto === 'function') {
+    let v;
+    try { v = window.__askChoiceAuto({ id: 'plate-review', rows: JSON.parse(JSON.stringify(rows)) }); } catch (e) { v = 'cancel'; }
+    return Promise.resolve(v);
+  }
+  return new Promise(resolve => {
+    const old = document.getElementById('plateReviewOverlay');
+    if (old) old.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'dialog-overlay';
+    overlay.id = 'plateReviewOverlay';
+    overlay.style.display = 'flex';
+    const done = (v) => { overlay.remove(); resolve(v); };
+    overlay.onclick = (e) => { if (e.target === overlay) done('cancel'); };
+    const btn = 'min-height:44px;padding:0 16px;font-size:14px;';
+    overlay.innerHTML = html`<div class="dialog" style="max-width:560px;width:100%;">
+      <h3 style="margin:0 0 4px 0;">Found on the data plate</h3>
+      <div style="font-size:13px;color:var(--text-dim);margin:0 0 8px;line-height:1.45;">Tick what&rsquo;s right &mdash; only ticked values are filled in. Each says where on the plate it came from.</div>
+      <div style="max-height:60vh;overflow-y:auto;">${rows.map((r, n) => html`<label id="prv_row_${n}" style="display:flex;align-items:flex-start;gap:12px;padding:10px 0;${n < rows.length - 1 ? 'border-bottom:1px solid var(--border);' : ''}cursor:pointer;text-transform:none;letter-spacing:0;font-weight:400;">
+        <input type="checkbox" id="prv_${r.field}" ${r.ticked ? 'checked' : ''} ${r.same ? 'disabled' : ''} style="width:22px;height:22px;flex:0 0 22px;margin-top:2px;">
+        <span style="width:120px;flex:0 0 120px;font-size:13px;font-weight:600;color:var(--text-dim);padding-top:2px;">${r.label}</span>
+        <span style="flex:1;min-width:0;"><span style="display:block;font-size:16px;font-weight:700;color:var(--text);">${r.value}${r.same ? html` <span style="font-size:12px;font-weight:600;color:#1f7a4d;">&#10003; already in the box</span>` : ''}</span>
+          <span style="display:block;font-size:12px;color:var(--text-dim);line-height:1.35;">${r.from}</span>
+          ${r.ok ? html`<span style="display:block;font-size:12px;color:#1f7a4d;line-height:1.35;">${r.ok}</span>` : ''}
+          ${r.note ? html`<span style="display:block;font-size:12px;color:#b5451b;line-height:1.35;">${r.note}</span>` : ''}</span>
+      </label>`)}</div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:12px;">
+        <button type="button" class="btn btn-outline" id="prv_cancel" style="${btn}">Cancel</button>
+        <button type="button" class="btn btn-primary" id="prv_fill" style="${btn}">Fill the ticked</button>
+      </div></div>`;
+    const ticked = () => rows.filter(r => { const cb = overlay.querySelector('#prv_' + r.field); return cb && cb.checked && !r.same; }).map(r => r.field);
+    const count = () => { const n = ticked().length, b = overlay.querySelector('#prv_fill'); b.textContent = n ? 'Fill the ' + n + ' ticked' : 'Nothing ticked'; b.disabled = !n; };
+    overlay.addEventListener('change', count);
+    count();
+    overlay.querySelector('#prv_cancel').onclick = () => done('cancel');
+    overlay.querySelector('#prv_fill').onclick = () => done(ticked());
+    document.body.appendChild(overlay);
+  });
+}
+// The ticked values into their boxes; a select's value off its list goes in as Other
+function applyPlateValues(found, fields) {
+  let n = 0;
+  PLATE_FIELDS.forEach(([k, , key, list]) => {
+    if (!fields.includes(k) || !found[k]) return;
+    const v = found[k].value;
+    delete unitAnswers[key + 'Auto'];   // the box is the plate's now, not the prompts' (review fix)
+    if (list) {
+      if (DATA[list].includes(v)) { unitAnswers[key] = v; delete unitAnswers[key + 'Other']; }
+      else { unitAnswers[key] = 'Other'; unitAnswers[key + 'Other'] = v; }
+    } else unitAnswers[key] = v;
+    n++;
+  });
+  renderUnitQuestions(true);
+  autoSaveCurrent();
+  showToast(n ? 'Filled ' + n + ' nameplate box' + (n === 1 ? '' : 'es') + ' from the data plate' : 'Nothing filled');
+  return n;
+}
+// The reader: the iPad's TextRecognition plugin (window.__plateOcr in the tests)
+function plateRecognizer() {
+  if (typeof window.__plateOcr === 'function') return { read: window.__plateOcr };
+  const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  if (!native) return { error: 'Reading the data plate works in the iPad app.' };
+  const T = getCapPlugin('TextRecognition');
+  if (!T) return { error: 'The text reader isn\u2019t loaded \u2014 try reinstalling the build.' };
+  return { read: (b64) => T.recognizeText({ base64Image: b64 }) };
+}
+function loadImageEl(src) {
+  return new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => rej(new Error('could not open the photo')); img.src = src; });
+}
+// The photo turned level: rotated by the plate's slant (Vision's y-up angle = clockwise on screen)
+// — scaled down where the turned photo would pass iOS's canvas cap (MAX_CANVAS_PIXELS).
+function rotatedJpeg(img, a) {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const bw = Math.abs(W * Math.cos(a)) + Math.abs(H * Math.sin(a)), bh = Math.abs(W * Math.sin(a)) + Math.abs(H * Math.cos(a));
+  const k = Math.min(1, Math.sqrt(MAX_CANVAS_PIXELS / (bw * bh)));
+  const w = Math.floor(bw * k), h = Math.floor(bh * k);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('no canvas for the level read');
+  ctx.fillStyle = '#5a5a5a';
+  ctx.fillRect(0, 0, w, h);
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(a);
+  ctx.scale(k, k);
+  ctx.drawImage(img, -W / 2, -H / 2);
+  const url = c.toDataURL('image/jpeg', 0.9);
+  c.width = c.height = 0;   // let iOS have the canvas memory back
+  const b64 = url.split(',')[1];
+  if (!b64) throw new Error('the level copy came out empty');
+  return { b64, w, h };
+}
+// The section's button — a tap, so with no Data Plate photo yet the camera opens
+// straight away and the read follows once that photo is saved (handlePhoto).
+let _plateReadPending = null, _plateReading = false;
+function readDataPlate() {
   if (getEquipType() !== 'Transformer') return;
-  if (!sources.some(isAlternateSourceRow) && !unitAnswers.xfmrAltNone) await askXfmrOtherSources();
+  const rec = plateRecognizer();
+  if (rec.error) { showToast(rec.error, true); return; }
+  if (!photoSlotTaken('equip_dataplate')) {
+    if (photos.equip_dataplate && photos.equip_dataplate.saving) { showToast('The data plate photo is still saving — tap Read the data plate again in a moment', true); return; }
+    // review fix: the read follows THIS camera's photo only — not a photo taken
+    // later from the card after this camera was closed or refused
+    const input = openCameraInto('equip_dataplate', () => { _plateReadPending = null; });
+    _plateReadPending = input ? { session: formSession, input } : null;
+    if (input) showToast('Photograph the data plate \u2014 the app reads it once the photo is saved');
+    return;
+  }
+  return readDataPlatePhoto();
+}
+async function readDataPlatePhoto() {
+  const rec = plateRecognizer();
+  if (rec.error) { showToast(rec.error, true); return null; }
+  const ref = photos.equip_dataplate;
+  if (_plateReading) { showToast('Still reading the data plate\u2026'); return null; }   // review fix: a second tap says so
+  if (!ref || !ref.dbKey || getEquipType() !== 'Transformer') return null;
+  const session = formSession;
+  _plateReading = true;
+  try {
+    showToast('Reading the data plate…');
+    const got = await loadPhotoBytes(ref.dbKey, ref.fileType, ref.sha256);
+    if (!got || !got.bytes) { showToast('⚠ Could not open the data plate photo — retake it, then Read the data plate', true); return null; }
+    const dataUrl = 'data:' + (got.type || 'image/jpeg') + ';base64,' + uint8ToBase64(got.bytes);
+    const img = await loadImageEl(dataUrl);
+    const first = Object.assign({ W: img.naturalWidth, H: img.naturalHeight }, await rec.read(dataUrl.split(',')[1], 'as taken'));
+    const slant = plateSlant(first);
+    let second = null;
+    if (Math.abs(slant) > 0.01) {   // more than about half a degree off level
+      // the second read is a check: where it can't be made, the first read stands alone (review fix)
+      try {
+        const lv = rotatedJpeg(img, slant);
+        second = Object.assign({ W: lv.w, H: lv.h }, await rec.read(lv.b64, 'level'));
+      } catch (e) { console.warn('Data plate level read', e); second = null; }
+    }
+    if (session !== formSession || photos.equip_dataplate !== ref || getEquipType() !== 'Transformer') {
+      showToast('Data plate read not used — the form or its photo changed while it was reading. Tap Read the data plate again.', true);
+      return null;
+    }
+    const found = combinePlateReads(readPlateText(first), second ? readPlateText(second) : null);
+    if (!Object.keys(found).length) { showToast('No nameplate values found on that photo — retake it closer and level, or type them in', true); return found; }
+    const pick = await askPlateReview(plateReviewRows(found, unitAnswers));
+    if (session !== formSession) return found;
+    if (Array.isArray(pick) && pick.length) applyPlateValues(found, pick);
+    return found;
+  } catch (e) {
+    console.error('Data plate read', e);
+    showToast('⚠ Reading the data plate failed: ' + ((e && e.message) || e), true);
+    return null;
+  } finally { _plateReading = false; }
 }
 
 // ---- Change later / not located ---------------------------------------------
@@ -6252,7 +6879,8 @@ function renderUnitQuestions(force) {
   if (!box) return;
   const auto = changeLaterAutoNotes(el);
   // build 122: a transformer's section also follows its Secondary Main and Alternate Source rows
-  const xfmrRows = k.xfmr ? [(el.sources || []).filter(isSecondaryMainRow).map(s => s.location), xfmrAltKindsRecorded(el.sources)] : null;
+  const xfmrRows = k.xfmr ? [(el.sources || []).filter(isSecondaryMainRow).map(s => s.location), xfmrAltKindsRecorded(el.sources),
+    (el.sources || []).filter(isPrimaryFeedRow).map(s => s.location)] : null;   // build 184: and its primary feed
   const key = JSON.stringify([k, defaultShopFor(el.template, el.sources), auto, damperAskedOnForm(), (el.sources || []).some(isDamperRow), xfmrRows]);
   if (!force && key === _unitQKey) return;
   _unitQKey = key;
@@ -6402,9 +7030,8 @@ function xfmrQuestionsHtml(a, group, pick, text, dim) {
   const out = [];
   const btn = (id, label, fn) => html`<button type="button" class="btn btn-sm" id="${id}" onclick="${raw(fn)}"
       style="padding:10px 12px;font-size:13px;background:var(--card);border:1px solid var(--border);color:var(--text-dim);">${label}</button>`;
-  const box = (key, placeholder, scan) => html`<div class="scan-input-row"><input type="text" id="uq_${key}" value="${a[key] || ''}"
-      placeholder="${placeholder}" oninput="setUnitText(${jsArg(key)},this.value)">${scan
-      ? html`<button type="button" class="scan-btn" onclick="scanTextToField('uq_${key}')" title="Scan the data plate">&#128247;</button>` : ''}</div>`;
+  const box = (key, placeholder) => html`<input type="text" id="uq_${key}" value="${a[key] || ''}"
+      placeholder="${placeholder}" oninput="setUnitText(${jsArg(key)},this.value)">`;
   const pickOther = (key, list, ph) => html`<select id="uq_${key}" onchange="setUnitAnswer(${jsArg(key)},this.value)">
       <option value="">-- Not answered --</option>
       ${list.map(v => html`<option value="${v}" ${a[key] === v ? 'selected' : ''}>${v}</option>`)}
@@ -6412,6 +7039,11 @@ function xfmrQuestionsHtml(a, group, pick, text, dim) {
     </select>${a[key] === 'Other' ? text(key + 'Other', ph) : ''}`;
   const withWhere = (key, label, list, noWhere, ph, hint) =>
     group(label, html`${pick(key, list)}${a[key] && a[key] !== noWhere ? text(key + 'Where', ph) : ''}`, hint);
+  // build 184: the primary feed, above the secondary main
+  const prims = sources.filter(isPrimaryFeedRow);
+  out.push(group('Primary feed', prims.length
+    ? html`<div id="uq_xfmrPrimary" style="font-size:13px;color:var(--text);padding:6px 0;">${prims.map(s => s.location).join(' | ')}</div>`
+    : btn('uq_xfmrAddPrimary', '+ Add the primary feed', 'addPrimaryFeed()'), 'the panel or switch that feeds the transformer'));
   const mains = sources.filter(isSecondaryMainRow);
   out.push(group('Secondary main', mains.length
     ? html`<div id="uq_xfmrMain" style="font-size:13px;color:var(--text);padding:6px 0;">${mains.map(s => s.location).join(' | ')}</div>`
@@ -6424,18 +7056,26 @@ function xfmrQuestionsHtml(a, group, pick, text, dim) {
       <input type="checkbox" class="painted-check" id="uq_xfmrAltNone" ${a.xfmrAltNone ? 'checked' : ''}
         onchange="setXfmrAltNone(this.checked)"> None found${a.xfmrAltNone && isIsoDay(a.xfmrAltNone) ? ' (' + a.xfmrAltNone + ')' : ''}</label>`}`,
     'a transfer switch, UPS, generator connection, tie breaker'));
+  // build 184: the list of the photos those rows, the data plate and the arc flash label need
+  out.push(group('Photos', btn('uq_xfmrPhotos', raw(CAMERA_SVG + ' Photograph each breaker'), 'openXfmrPhotoList()'), 'the feeds, the data plate and the arc flash label in one list'));
   out.push(group('Terminal access: primary', pick('xfmrTermPrimary', DATA.yesNoCantTell), 'can the H terminals be reached to test?'));
   out.push(group('Terminal access: secondary', pick('xfmrTermSecondary', DATA.yesNoCantTell), 'the X terminals'));
   out.push(group('Terminal access: covers', box('xfmrTermCovers', 'e.g. bolted front cover'), 'what comes off to reach them'));
-  out.push(html`<div class="form-group" style="grid-column:1 / -1;margin-bottom:0;"><label>Nameplate <span style="${dim}">&mdash; copy it from the data plate, and photograph the data plate</span></label></div>`);
-  out.push(group('kVA', box('xfmrKva', 'e.g. 75', true)));
-  out.push(group('Primary V', box('xfmrPrimaryV', 'e.g. 480', true)));
-  out.push(group('Secondary V', box('xfmrSecondaryV', 'e.g. 208Y/120', true)));
+  // build 184: one "Read the data plate" (the iPad app) in place of the six per-box
+  // cameras, each of which pasted the whole plate into its own box; Primary V and
+  // Secondary V start from the feeds' voltages
+  out.push(html`<div class="form-group" style="grid-column:1 / -1;margin-bottom:0;"><label>Nameplate <span style="${dim}">&mdash; <span class="native-only">photograph the data plate, then Read the data plate fills these (or type them)</span><span class="web-only">copy it from the data plate, and photograph the data plate</span></span></label>
+    <button type="button" class="btn btn-sm native-only" id="uq_xfmrReadPlate" onclick="readDataPlate()"
+      style="margin-top:6px;align-self:flex-start;width:auto;padding:10px 16px;font-size:14px;background:var(--accent);border:1px solid var(--accent);color:#fff;display:inline-flex;align-items:center;gap:8px;">${raw(CAMERA_SVG)} Read the data plate</button></div>`);
+  const fromPrompt = (key, words) => xfmrPrefilled(a, key) ? words : '';
+  out.push(group('kVA', box('xfmrKva', 'e.g. 75')));
+  out.push(group('Primary V', box('xfmrPrimaryV', 'e.g. 480'), fromPrompt('xfmrPrimaryV', 'from the primary feed')));
+  out.push(group('Secondary V', box('xfmrSecondaryV', 'e.g. 208Y/120'), fromPrompt('xfmrSecondaryV', 'from the secondary main')));
   out.push(group('Connection', pickOther('xfmrConnection', DATA.xfmrConnections, 'e.g. Zig-zag')));
-  out.push(group('Taps', box('xfmrTaps', 'e.g. 2 x 2.5% FCAN, 2 x 2.5% FCBN, or None', true)));
-  out.push(group('Impedance %', box('xfmrImpedance', 'e.g. 5.1', true)));
+  out.push(group('Taps', box('xfmrTaps', 'e.g. 2 x 2.5% FCAN, 2 x 2.5% FCBN, or None')));
+  out.push(group('Impedance %', box('xfmrImpedance', 'e.g. 5.1')));
   out.push(group('Temperature rise', pickOther('xfmrTempRise', DATA.xfmrTempRises, 'e.g. 220 C')));
-  out.push(group('K-Factor', box('xfmrKFactor', 'e.g. 4', true)));
+  out.push(group('K-Factor', box('xfmrKFactor', 'e.g. 4')));
   out.push(withWhere('xfmrSpd', 'Surge protective device (SPD)?', DATA.yesNoCantTell, 'No', 'Where, e.g. on the secondary bus'));
   out.push(withWhere('xfmrCaps', 'Capacitors?', DATA.yesNoCantTell, 'No', 'Where, e.g. in the secondary section', 'Yes: loto-web adds the capacitor discharge steps'));
   out.push(withWhere('xfmrGround', 'Grounding', DATA.groundingChoices, 'None', 'Where, e.g. bottom rear of the enclosure'));
@@ -6583,6 +7223,8 @@ function removeUntouchedAutoRow(test) {
 }
 function setUnitText(key, value) {
   if (String(value || '').trim()) unitAnswers[key] = value; else delete unitAnswers[key];
+  // build 184: a Primary V / Secondary V the tech typed over is theirs, not the prompts'
+  if (unitAnswers[key + 'Auto'] != null && String(unitAnswers[key + 'Auto']) !== String(unitAnswers[key] || '')) delete unitAnswers[key + 'Auto'];
   autoSaveCurrent();
 }
 function setUnitFlag(key, checked) {
@@ -10292,6 +10934,13 @@ function applyTemplate(val) {
         sources.push(noteDefaultDrain({ ...extra, collapsed: true, auto: true }));
       }
     }
+    // Build 184: a transformer's primary feed kept from the last template IS this
+    // template's Electrical row — a second one would be a second primary
+    // (only that one row: any other Electrical row of the template stays — review fix)
+    if (equipType === 'Transformer' && kept.some(isPrimaryFeedRow)) {
+      const again = sources.findIndex(s => !kept.includes(s) && isAutoElectricalRow(s) && !s.keepVoltage);
+      if (again >= 0) sources.splice(again, 1);
+    }
 
     rebindSourcePhotos(prevSources);
     renderSources();
@@ -10320,7 +10969,9 @@ function applyTemplate(val) {
     } else if (ownRows && !EQUIPMENT_HAS_OWN_VOLTAGE_PROMPT.has(equipType) && !TEMPLATE_SKIPS_VOLTAGE_PROMPT.has(val)) {
       const hasAutoElectrical = sources.some(isAutoElectricalRow);
       if (hasAutoElectrical && getElectricalVoltageOptions(val).length) {
-        promptForTemplateVoltage(val);
+        // build 184: a transformer's row is its primary feed, asked as one (its voltage among it)
+        if (equipType === 'Transformer' && !sources.some(isPrimaryFeedRow)) askPrimaryFeedForTemplate(val);
+        else promptForTemplateVoltage(val);
         voltageAsked = true;
       }
     }
@@ -11938,6 +12589,7 @@ function photoSlotInnerHtml(ref, src) {
 // Repaint one slot from photos[slot]. A source slot whose card isn't on
 // screen (collapsed) is repainted by re-rendering the source list.
 function paintPhotoSlot(slot) {
+  if (document.getElementById('xfmrPhotoOverlay')) paintXfmrPhotoList();   // the photo list's ticks follow (build 184)
   const el = document.getElementById('photo_' + slot);
   if (!el) { if (/^source_\d+$/.test(slot)) renderSources(); return; }
   const ref = photos[slot];
@@ -17567,6 +18219,8 @@ function handlePhoto(input, slotId) {
             paintPhotoSlot(slot);
             autoSaveCurrent();
             showToast('Photo saved (' + out.w + 'x' + out.h + ', ~' + out.kb + 'KB)');
+            // build 184: "Read the data plate" with no photo yet took this one first
+            if (slot === 'equip_dataplate' && _plateReadPending && _plateReadPending.session === session && _plateReadPending.input === input) { _plateReadPending = null; readDataPlatePhoto(); }
             if (fsPlugin() && res.where !== 'fs') {
               showToast('⚠ Photo saved to TEMPORARY storage (filesystem write failed) — export TODAY', true);
             }
@@ -18011,6 +18665,7 @@ function collectIncompleteFields(opts) {
   }
   // Build 122 (soft, like the rest): a transformer's survey
   if (kinds.xfmr) {
+    if (!sources.some(isPrimaryFeedRow)) missing.push('Transformer \u2014 primary feed');   // build 184
     if (!sources.some(isSecondaryMainRow)) missing.push('Transformer \u2014 secondary main');
     if (!sources.some(isAlternateSourceRow) && !unitAnswers.xfmrAltNone) missing.push('Transformer \u2014 alternate sources (or None found)');
     if (!xfmrNameplateText(unitAnswers)) missing.push('Transformer \u2014 nameplate');
@@ -19399,9 +20054,14 @@ async function executeDuplicate(index, withPhotos) {
   // feeder and transformer prompts and Save & New then ask for. Their photos
   // are not copied either.
   sources = sources.filter(s => !isUnitBreakerRow(s));
-  const droppedBreakerRows = dupSources.length - sources.length;
+  // Build 184: a transformer's primary feed is the template's own row, so it stays
+  // — as the plain template row it was, a NEW object (so the original's breaker
+  // photo isn't copied onto it); the copy records its own primary feed
+  const primaryReset = sources.filter(isPrimaryFeedRow).length;
+  sources = sources.map(s => isPrimaryFeedRow(s) ? plainPrimaryFeedRow(s) : s);
+  const droppedBreakerRows = dupSources.length - sources.length + primaryReset;
   // the kinds left behind, for the message (build 122 second review)
-  const droppedKinds = [...new Set(dupSources.filter(isUnitBreakerRow).map(s => SOURCE_ROLES[sourceRoleOf(s)].noun))];
+  const droppedKinds = [...new Set(dupSources.filter(s => isUnitBreakerRow(s) || isPrimaryFeedRow(s)).map(s => SOURCE_ROLES[sourceRoleOf(s)].noun))];
 
   // With photos, the copy counts as running from here (build 110): a source's
   // automatic Duplicate = Yes waits for its copied photo before it is settled
@@ -19504,7 +20164,11 @@ async function executeDuplicate(index, withPhotos) {
     showToast(`⚠ Duplicated "${entry.equipName}" but ${dupFailed} of ${dupFailed + dupCopied} photo cop${dupFailed === 1 ? 'y' : 'ies'} FAILED — retake those slots`, true);
   } else {
     // Build 122 review: say so when the original's own breaker rows stayed behind
-    const own = droppedBreakerRows ? ` — record its own ${droppedKinds.join(' / ')} breaker${droppedBreakerRows !== 1 ? 's' : ''}` : '';
+    // build 184: a primary feed through a disconnect switch is named as one
+    const leftRows = dupSources.filter(s => isUnitBreakerRow(s) || isPrimaryFeedRow(s));
+    const nDisc = leftRows.filter(s => s.deviceType === 'Disconnect').length, nBkr = leftRows.length - nDisc;
+    const devWord = (nBkr ? 'breaker' + (nBkr !== 1 ? 's' : '') : '') + (nBkr && nDisc ? ' and ' : '') + (nDisc ? 'disconnect' + (nDisc !== 1 ? 's' : '') : '');
+    const own = droppedBreakerRows ? ` — record its own ${droppedKinds.join(' / ')} ${devWord}` : '';
     // …and that the arc flash label stayed behind (build 123 review)
     const label = holdsArcFlashPhoto(entry.photos) ? ' \u2014 photograph its own arc flash label' : '';
     // …and that the Main Photo's arrow was left on the original (build 156)

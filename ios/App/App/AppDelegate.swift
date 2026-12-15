@@ -55,7 +55,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 // Exposed to JS as `Capacitor.Plugins.TextRecognition`. Single method:
 //
 //   TextRecognition.recognizeText({ base64Image: string })
-//      → { text: string, blocks: [{ text: string, confidence: number }] }
+//      → { text: string, blocks: [{ text, confidence, x, y, h, w, tlx, tly, trx, try }] }
+//        (Vision's normalized coordinates, origin bottom-left; w and the
+//        top corners since build 184)
 //
 // `base64Image` is the raw base64 payload with or without a data-URL prefix
 // (e.g. "data:image/jpeg;base64,..."). Returns concatenated text plus
@@ -115,7 +117,13 @@ public class TextRecognition: CAPPlugin, CAPBridgedPlugin {
                     // own order isn't that (build 102)
                     "x": Double(obs.boundingBox.minX),
                     "y": Double(obs.boundingBox.midY),
-                    "h": Double(obs.boundingBox.height)
+                    "h": Double(obs.boundingBox.height),
+                    // …and how wide, and its top edge's two corners (build 184):
+                    // the data plate reader turns a tilted photo's lines level
+                    // by their slant, so a value pairs with the label on its row
+                    "w": Double(obs.boundingBox.width),
+                    "tlx": Double(obs.topLeft.x), "tly": Double(obs.topLeft.y),
+                    "trx": Double(obs.topRight.x), "try": Double(obs.topRight.y)
                 ])
             }
             call.resolve([
