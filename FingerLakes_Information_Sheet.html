@@ -606,7 +606,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b184</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b185</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -887,13 +887,13 @@ if ('serviceWorker' in navigator) {
     </p>
     <div class="form-group">
       <label>Date Filter</label>
-      <select id="exportDateFilter" style="width:100%;" onchange="populateExportFacilityFilter(); updateExportDateSummary()">
+      <select id="exportDateFilter" style="width:100%;" onchange="populateExportFacilityFilter(); updateExportDateSummary(); updateHPreview()">
         <option value="all">All dates (everything saved)</option>
       </select>
     </div>
     <div class="form-group">
       <label>Facility Filter</label>
-      <select id="exportFacilityFilter" style="width:100%;" onchange="updateExportDateSummary()">
+      <select id="exportFacilityFilter" style="width:100%;" onchange="onExportFacilityChange()">
         <option value="all">All facilities</option>
       </select>
       <div id="exportDateSummary" style="font-size:12px;color:var(--text-dim);margin-top:4px;"></div>
@@ -1341,7 +1341,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 184;
+const APP_BUILD = 185;
 
 // ============================================================================
 // DATA
@@ -19776,6 +19776,7 @@ function exportBeforeBulkDelete() {
     dsel.value = d;
     populateExportFacilityFilter();
     updateExportDateSummary();
+    updateHPreview();   // the photo names follow the day (build 185)
   }
   const fsel = document.getElementById('exportFacilityFilter');
   if (fsel && [...fsel.options].some(o => o.value === f)) {
@@ -20388,6 +20389,13 @@ function updateExportDateSummary() {
     if (hasNew) days.add(openNewUnitDay() || localDateStr(new Date()));
     text += `\nOnly the ${going} not yet exported go, on ${days.size} date${days.size === 1 ? '' : 's'} — units already exported stay out, with their photos.`;
   }
+  // A whole facility, every date (build 185): say how many sheets that makes
+  const facSel = document.getElementById('exportFacilityFilter');
+  if (dateSel && dateSel.value === 'all' && facSel && facSel.value !== 'all') {
+    const days = new Set(filtered.map(e => getEntryDate(e) || 'undated'));
+    if (hasNew) days.add(openNewUnitDay() || localDateStr(new Date()));
+    if (days.size) text += `\nAll of ${facilityLabel(facSel.value)}, every date: ${days.size} date${days.size === 1 ? '' : 's'}, one Information Sheet for each.`;
+  }
   // A change to a unit loto-web may already hold doesn't reach it by any
   // export (build 109; loto-web keeps what it pulled — gap 3.6). Say so.
   if (filtered.some(changedSinceExport) || (editingSaved && entryEverExported(editingEntry))) text += '\n' + LOTO_WEB_SAME_CHANGE_NOTE;
@@ -20468,25 +20476,73 @@ function getExportFilteredEntries() {
   return filterEntriesByFacility(entries, facSel ? facSel.value : 'all');
 }
 
-function populateExportFacilityFilter() {
+// A whole facility, every date (build 185). The list below counts within the
+// Date Filter's choice (build 65), and the Date Filter opens on today — so a
+// facility surveyed only on other days wasn't listed until the tech found
+// "All dates" (wilkins 2026-12-15: "export certain entire facilities,
+// regardless of the day"). With one day, Not yet exported or Undated picked,
+// a second group, "Whole facility — every date", lists each facility that
+// has units on other dates too; picking one sets the Date Filter to All dates
+// and the Facility Filter to that facility (onExportFacilityChange), so the
+// value 'every:<code>' never stays on the list. The ZIP still holds one
+// Information Sheet per date (build 118), which loto-web reads the day from.
+const EXPORT_EVERY_DATE = 'every:';
+function exportDateChoiceLabel(v) {
+  if (v === 'unexported') return 'Not yet exported';
+  if (v === 'undated') return 'Undated (older entries)';
+  return formatDateLabel(v);
+}
+function populateExportFacilityFilter(preferFacility) {
   const sel = document.getElementById('exportFacilityFilter');
   if (!sel) return;
-  const prev = sel.value;  // preserve the chosen facility across a re-count
+  const prev = preferFacility != null ? preferFacility : sel.value;  // preserve the chosen facility across a re-count
   // Count within the current DATE filter so the facility counts reflect what
   // would actually export, not all-time totals.
   const dateSel = document.getElementById('exportDateFilter');
-  const scoped = filterEntriesByExportDate(dateSel ? dateSel.value : 'all');
+  const dateValue = dateSel ? dateSel.value : 'all';
+  const scoped = filterEntriesByExportDate(dateValue);
   const counts = countByFacility(scoped);
   const codes = Object.keys(counts).sort();
   const total = scoped.length;
-  sel.innerHTML = `<option value="all">All facilities \u2014 ${total} entr${total === 1 ? 'y' : 'ies'}</option>`;
-  codes.forEach(code => {
+  const entriesText = (n) => `${n} entr${n === 1 ? 'y' : 'ies'}`;
+  const addOption = (parent, value, text) => {
     const opt = document.createElement('option');
-    opt.value = code;
-    opt.textContent = `${facilityLabel(code)} \u2014 ${counts[code]} entr${counts[code] === 1 ? 'y' : 'ies'}`;
-    sel.appendChild(opt);
-  });
+    opt.value = value;
+    opt.textContent = text;
+    parent.appendChild(opt);
+  };
+  sel.innerHTML = `<option value="all">All facilities \u2014 ${entriesText(total)}</option>`;
+  // Facilities with more units than this date choice holds (none with All dates)
+  const everyCounts = dateValue === 'all' ? {} : countByFacility(savedEquipment);
+  const more = Object.keys(everyCounts).filter(c => everyCounts[c] > (counts[c] || 0)).sort();
+  if (!more.length) {
+    codes.forEach(code => addOption(sel, code, `${facilityLabel(code)} \u2014 ${entriesText(counts[code])}`));
+  } else {
+    if (codes.length) {
+      const onDate = document.createElement('optgroup');
+      onDate.label = exportDateChoiceLabel(dateValue);
+      codes.forEach(code => addOption(onDate, code, `${facilityLabel(code)} \u2014 ${entriesText(counts[code])}`));
+      sel.appendChild(onDate);
+    }
+    const every = document.createElement('optgroup');
+    every.label = 'Whole facility \u2014 every date';
+    more.forEach(code => addOption(every, EXPORT_EVERY_DATE + code, `${facilityLabel(code)} \u2014 all ${entriesText(everyCounts[code])}`));
+    sel.appendChild(every);
+  }
   sel.value = codes.includes(prev) ? prev : 'all';
+}
+// The Facility Filter's own change: a "Whole facility — every date" pick
+// becomes Date Filter = All dates + Facility Filter = that facility.
+function onExportFacilityChange() {
+  const fsel = document.getElementById('exportFacilityFilter');
+  if (fsel && fsel.value.startsWith(EXPORT_EVERY_DATE)) {
+    const code = fsel.value.slice(EXPORT_EVERY_DATE.length);
+    const dsel = document.getElementById('exportDateFilter');
+    if (dsel) dsel.value = 'all';
+    populateExportFacilityFilter(code);
+    updateHPreview();
+  }
+  updateExportDateSummary();
 }
 
 // The current unsaved entry carries the current facility setting, so it's only
@@ -20904,6 +20960,8 @@ async function buildAndSendExport(opts, run) {
     showToast('Enter a valid sequence number (0–99999)', true);
     return;
   }
+  // a "Whole facility — every date" pick left on the list (its change normally turns it into All dates + the facility; build 185)
+  if ((document.getElementById('exportFacilityFilter').value || '').startsWith(EXPORT_EVERY_DATE)) onExportFacilityChange();
   const dateFilter = document.getElementById('exportDateFilter').value;
   const facilityFilter = document.getElementById('exportFacilityFilter').value;
   const exportDate = exportDateFrom(dateFilter);   // filtered day, else today

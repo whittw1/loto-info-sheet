@@ -212,6 +212,7 @@
 //           In/Out shape, undated edit, emergency-copy banner, bottom-bar
 //           warning, canary escaping sweep)
 //   T526      build 182 (wilkins 2026-12-09): only the tech's answers fold; an answer the app filled in stays open with its chip lit
+//   T544      build 185 (wilkins 2026-12-15): Export's Facility Filter offers "Whole facility — every date" (All dates + that facility)
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -609,7 +610,10 @@
       const dsel = document.getElementById('exportDateFilter');
       dsel.value = opts.dateFilter || 'all';
       populateExportFacilityFilter();
-      document.getElementById('exportFacilityFilter').value = 'all';
+      const fsel = document.getElementById('exportFacilityFilter');
+      // opts.facility: a Facility Filter pick, as the tech's tap (its change event) unless opts.facilityNoEvent (build 185)
+      fsel.value = opts.facility || 'all';
+      if (opts.facility && !opts.facilityNoEvent) fsel.dispatchEvent(new Event('change'));
       document.getElementById('photoSeqStart').value = String(opts.start || 1);
       await runCombinedExport();
       // an export that threw is a toast in the app since build 134 — here it fails the test
@@ -11561,18 +11565,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 184 (was build 122\'s): APP_BUILD and the header label say 184, the service worker\'s cache is loto-collector-v7.178, Xcode\'s CURRENT_PROJECT_VERSION is 184 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 185 (was build 122\'s): APP_BUILD and the header label say 185, the service worker\'s cache is loto-collector-v7.179, Xcode\'s CURRENT_PROJECT_VERSION is 185 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 184 && !!label && +label[1] === 184, 'the build');
+    want(APP_BUILD === 185 && !!label && +label[1] === 185, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.178', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.179', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 184;,CURRENT_PROJECT_VERSION = 184;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 185;,CURRENT_PROJECT_VERSION = 185;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -21099,6 +21103,74 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+  // T544 — a whole facility, every date, from Export's Facility Filter
+  async function t544_wholeFacilityEveryDate() {
+    const N = 'T544 build 185: with one day picked, Export\'s Facility Filter lists that day\'s facilities, then "Whole facility — every date": each facility with units on other dates too, with its all-dates count; picking one sets the Date Filter to All dates and the Facility Filter to that facility (the list then has no groups), the summary says how many dates and that each gets its own Information Sheet, and the ZIP holds only that facility\'s units, one sheet per date; a pick left on the list without its change event exports the same; Not yet exported names its group; with one date on the device there is no second group; the photo-name preview follows the Date Filter';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const restore = withFacility('Atlanta');
+    try {
+      const today = localDateStr(new Date());
+      const mk = (name, fac, day) => { const e = mkEntry(name); e.hospitalCode = fac; e.surveyDate = day; return e; };
+      savedEquipment = [mk('A1-544', 'Atlanta', today), mk('A2-544', 'Atlanta', dayAgo(3)), mk('P1-544', 'Palo Alto', dayAgo(2)), mk('P2-544', 'Palo Alto', dayAgo(5))];
+      saveAll();
+      clearForm(false);
+      const dsel = document.getElementById('exportDateFilter'), fsel = document.getElementById('exportFacilityFilter');
+      const shape = () => [...fsel.children].map(c => c.tagName === 'OPTGROUP'
+        ? c.label + ': ' + [...c.children].map(o => o.value + '=' + o.textContent).join(', ')
+        : c.value + '=' + c.textContent).join(' | ');
+      const atl = facilityLabel('Atlanta'), pa = facilityLabel('Palo Alto');
+      showExportDialog();
+      got.opened = dsel.value + ' || ' + shape();
+      want(dsel.value === today, 'the Date Filter opens on today: ' + dsel.value);
+      want(shape() === `all=All facilities — 1 entry | ${formatDateLabel(today)}: Atlanta=${atl} — 1 entry | Whole facility — every date: every:Atlanta=${atl} — all 2 entries, every:Palo Alto=${pa} — all 2 entries`, 'the two groups: ' + got.opened);
+      // the photo-name preview follows the Date Filter (it stayed on the day the dialog opened with)
+      dsel.value = dayAgo(3); dsel.dispatchEvent(new Event('change'));
+      const prev3 = document.getElementById('hNumberPreview').textContent;
+      fsel.value = 'every:Palo Alto'; fsel.dispatchEvent(new Event('change'));
+      const prevAll = document.getElementById('hNumberPreview').textContent;
+      got.preview = prev3 + ' || ' + prevAll;
+      want(prev3.startsWith(getDatePrefix(exportDateFrom(dayAgo(3))) + '_') && prevAll.startsWith(getDatePrefix(new Date()) + '_'), 'the photo names follow the date: ' + got.preview);
+      const summary = document.getElementById('exportDateSummary').textContent;
+      got.picked = [dsel.value, fsel.value, shape(), summary.replace(/\n/g, ' ¶ ')].join(' || ');
+      want(dsel.value === 'all' && fsel.value === 'Palo Alto', 'the pick is All dates + Palo Alto: ' + got.picked);
+      want(!fsel.querySelector('optgroup') && shape() === `all=All facilities — 4 entries | Atlanta=${atl} — 2 entries | Palo Alto=${pa} — 2 entries`, 'All dates: one list, no groups: ' + shape());
+      want(/^2 entries will be exported/.test(summary) && summary.includes(`All of ${pa}, every date: 2 dates, one Information Sheet for each.`), 'the summary: ' + summary);
+      closeExportDialog();
+      // the export: Palo Alto's units only, one sheet per date
+      const norm = (o) => Object.keys(o).sort().map(k => k + ':' + o[k]).join(' | ');
+      const sheetsOf = async (zip) => {
+        const u = await unzipExport(zip.blob), out = {};
+        for (const q of Object.keys(u.files).filter(x => /^info_sheets\/Information_Sheet_.*\.xlsx$/.test(x)))
+          out[q.replace('info_sheets/', '')] = (await sheetUnits(u.files[q])).join();
+        return out;
+      };
+      const stamp = (d) => getDateStamp(exportDateFrom(d));
+      const wantSheets = norm({ ['Information_Sheet_' + stamp(dayAgo(2)) + '_Palo_Alto.xlsx']: 'P1-544', ['Information_Sheet_' + stamp(dayAgo(5)) + '_Palo_Alto.xlsx']: 'P2-544' });
+      let r = await runExport({ confirmResponse: true, dateFilter: today, facility: 'every:Palo Alto' });
+      got.export = r.zip ? norm(await sheetsOf(r.zip)) : 'no zip: ' + r.confirms.join(' / ');
+      want(got.export === wantSheets, 'the ZIP: ' + got.export);
+      r = await runExport({ confirmResponse: true, dateFilter: today, facility: 'every:Palo Alto', facilityNoEvent: true });
+      got.noEvent = r.zip ? norm(await sheetsOf(r.zip)) : 'no zip: ' + r.confirms.join(' / ');
+      want(got.noEvent === wantSheets, 'a pick left on the list: ' + got.noEvent);
+      // Not yet exported (Atlanta's two): its own group name; Palo Alto, all exported, only as a whole facility
+      showExportDialog();
+      dsel.value = 'unexported'; dsel.dispatchEvent(new Event('change'));
+      got.unexported = shape();
+      want(shape() === `all=All facilities — 2 entries | Not yet exported: Atlanta=${atl} — 2 entries | Whole facility — every date: every:Palo Alto=${pa} — all 2 entries`, 'Not yet exported: ' + got.unexported);
+      closeExportDialog();
+      // one date on the device: no second group
+      savedEquipment = [mk('A3-544', 'Atlanta', today), mk('P3-544', 'Palo Alto', today)];
+      saveAll();
+      showExportDialog();
+      got.oneDate = shape();
+      want(!fsel.querySelector('optgroup') && shape() === `all=All facilities — 2 entries | Atlanta=${atl} — 1 entry | Palo Alto=${pa} — 1 entry`, 'one date: ' + got.oneDate);
+      closeExportDialog();
+    } finally { restore(); }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
 
   const ALL_TESTS = [t1_sameNameDistinctExports, t2_reExportStability, t3_duplicateEntry,
     t4_crossLinkGate, t4b_hashGateHardAbort, t5_legacyKeyNotSilent, t6_keyFormat, t8_retakeThenDiscard,
@@ -21312,7 +21384,8 @@
     t532_hotWaterBoiler, t533_feedwaterAndDaTank, t534_plateHeatExchanger, t535_group1ExportShape, t536_group1RealSheet,
     t537_group1ReviewFixes,
     t538_transformerPrimaryFeedFirst, t539_transformerPrimaryFeedLater, t540_transformerPhotoList, t541_nameplateFromThePrompts,
-    t542_plateReaderOnRealPlates, t543_readTheDataPlate];
+    t542_plateReaderOnRealPlates, t543_readTheDataPlate,
+    t544_wholeFacilityEveryDate];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
