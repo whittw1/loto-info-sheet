@@ -606,7 +606,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b185</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b186</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -982,6 +982,11 @@ if ('serviceWorker' in navigator) {
       </label>
       <div style="font-size:11px;color:var(--text-dim);margin-top:4px;line-height:1.4;">The &ldquo;Drain for this isolation point&rdquo; question. Off by default at Marion and Kansas City, where loto-web&rsquo;s Simplified drain language is on (it adds the drain step itself and never prints the &ldquo;If no drain is present&rdquo; stop line); on elsewhere. Rows that already hold an answer still show it.</div>
       <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;cursor:pointer;">
+        <input type="checkbox" id="settingsFeeder" style="width:18px;height:18px;">
+        Ask for the breaker that feeds each drive (VFD) at this facility
+      </label>
+      <div style="font-size:11px;color:var(--text-dim);margin-top:4px;line-height:1.4;">The feeder questions on a drive. Off by default at Marion and Palo Alto, where each VFD is recorded as its own unit (type VFD) and gets its own procedure; on elsewhere. The drive&rsquo;s own disconnect answer stays on its card. Feeder rows already recorded stay.</div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;cursor:pointer;">
         <input type="checkbox" id="settingsRelease" style="width:18px;height:18px;">
         Ask where fuel, chemical, geothermal, gas, vacuum and refrigerant lines drain or vent
       </label>
@@ -1163,6 +1168,8 @@ function onHospitalSelectChange() {
   if (relChk && sel.value !== '__custom__') relChk.checked = releasePromptOn(sel.value);
   const drainChk = document.getElementById('settingsDrain');   // build 173
   if (drainChk && sel.value !== '__custom__') drainChk.checked = drainPromptOn(sel.value);
+  const feederChk = document.getElementById('settingsFeeder');   // build 186
+  if (feederChk && sel.value !== '__custom__') feederChk.checked = feederPromptOn(sel.value);
   paintBuildingListSettings();   // the picked facility's buildings (build 142)
 }
 
@@ -1222,6 +1229,8 @@ function showSettings() {
   if (relChk) relChk.checked = releasePromptOn(hc);
   const drainChk = document.getElementById('settingsDrain');   // build 173
   if (drainChk) drainChk.checked = drainPromptOn(hc);
+  const feederChk = document.getElementById('settingsFeeder');   // build 186
+  if (feederChk) feederChk.checked = feederPromptOn(hc);
   paintBuildingListSettings();
   document.getElementById('photoPreset').value = s.preset || PHOTO_DEFAULTS.preset;
   document.getElementById('photoMaxW').value = s.maxWidth;
@@ -1321,6 +1330,8 @@ function savePhotoSettings() {
   if (relChk && relChk.checked !== releasePromptOn(hc)) setReleasePrefForFacility(hc, relChk.checked);
   const drainChk = document.getElementById('settingsDrain');   // build 173
   if (drainChk && drainChk.checked !== drainPromptOn(hc)) setDrainPrefForFacility(hc, drainChk.checked);
+  const feederChk = document.getElementById('settingsFeeder');   // build 186
+  if (feederChk && feederChk.checked !== feederPromptOn(hc)) setFeederPrefForFacility(hc, feederChk.checked);
   renderSources();
   renderUnitQuestions(true);
 
@@ -1341,7 +1352,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 185;
+const APP_BUILD = 186;
 
 // ============================================================================
 // DATA
@@ -3811,6 +3822,34 @@ function drainPromptOn(code) {
   return !DRAIN_DEFAULT_OFF.includes(key);
 }
 function setDrainPrefForFacility(code, on) { setFacilityPref('loto_drain_prefs', code, on); }
+// ---- A drive's feeder questions, per facility (build 186) --------------------
+// wilkins 2026-12-15: at some hospitals each VFD is surveyed as its own unit
+// (type VFD, its row the drive's upstream breaker or disconnect, build 170 —
+// as Palo Alto's PA-LOTO-338..358 on 12/13) and written as its own procedure,
+// so the equipment's drive needs no feeder row. There nothing asks for one:
+// not Device = VFD (promptDriveFeeder), not a template's drives
+// (offerTemplateDrives), not Save & New (drivesToAskAtSave), not the
+// missing-fields list, and the card has no "Fed by" group or "No feeder yet"
+// chip unless the unit already holds a feeder. The drive's own disconnect
+// answer stays on the card's buttons (wilkins: "Keep it for now"), with no
+// popup. A VFD unit's row starts on "VFD - Upstream Breaker" (vfdUnitDevice).
+// loto-web reads a drive with no feeder as Tier 2, as before; its Edit
+// Hospital "Separate VFD procedures" points that text to the drive's own
+// procedure. Off by default at Marion and Palo Alto, and at any code starting
+// "Palo Alto" (its two divisions not yet started, wilkins); Settings changes it
+// per facility (only a change is stored). Follows the UNIT's facility.
+const FEEDER_DEFAULT_OFF = ['Marion', 'Palo Alto'];
+function feederDefaultOff(key) { return FEEDER_DEFAULT_OFF.includes(key) || /^Palo Alto\b/i.test(key); }
+function feederPromptOn(code) {
+  const key = (code !== undefined ? code : getHospitalCode()) || '';
+  const pref = getFacilityPrefs('loto_feeder_prefs')[key];
+  if (pref === 'on') return true;
+  if (pref === 'off') return false;
+  return !feederDefaultOff(key);
+}
+function setFeederPrefForFacility(code, on) { setFacilityPref('loto_feeder_prefs', code, on); }
+// On the form: the unit's own facility.
+function feederAskedOnForm() { return feederPromptOn(formFacilityCode()); }
 // loto-web's drain_location.medium_kind, pattern for pattern (the contract test);
 // a vacuum pump's exhaust ("Vacuum Air Out") is at or above atmosphere, not
 // vacuum, and asks nothing (loto-web's xhigh review, 2026-10-24).
@@ -5533,7 +5572,7 @@ async function recordDrive(d) {
 // Cancel stops.
 async function promptDriveFeeder(index) {
   const src = sources[index];
-  if (!isDriveRow(src)) return;
+  if (!isDriveRow(src) || !feederAskedOnForm()) return;   // build 186
   for (let k = 0; k < valveMarkSlots(src); k++) {
     if (!sources.includes(src) || !isDriveRow(src)) return;
     const d = unitDrives(sources).find(x => x.src === src && x.k === k);
@@ -5760,6 +5799,9 @@ function driveCardLabel(d) {
 function feederGroupBlock(src, i) {
   if (!driveTakesFeeder(src.deviceType)) return html`<div id="feederGroup_${i}" style="display:none;"></div>`;   // build 170: an upstream one is its own
   const drives = unitDrives(sources).filter(d => d.src === src);
+  // build 186: no feeder asked at this facility — the group shows only for a
+  // feeder already recorded
+  if (!feederAskedOnForm() && !drives.some(d => d.fed || feedersOfDrive(sources, d).length)) return html`<div id="feederGroup_${i}" style="display:none;"></div>`;
   const n = drives.length;
   const unitName = d => n > 1 ? (driveName(d) || 'Unit ' + (d.k + 1)) + ': ' : '';
   const lines = drives.map(d => {
@@ -5769,9 +5811,9 @@ function feederGroupBlock(src, i) {
       return html`<div class="src-link-chip" id="src_fedby_${i}_${d.k}_${j}"><span class="src-chip link">#${j + 1}</span><span>${unitName(d)}${feederRowText(f)}</span><button type="button" class="btn btn-sm btn-outline" onclick="goToSource(${j})">Go to</button></div>`;
     });
     if (d.fed) return html`<div class="src-link-note">${unitName(d)}fed by a feeder row on this unit that names no drive</div>`;
-    return n > 1 ? html`<div class="src-link-note warn">${unitName(d)}no feeder yet</div>` : '';
+    return n > 1 && feederAskedOnForm() ? html`<div class="src-link-note warn">${unitName(d)}no feeder yet</div>` : '';
   });
-  const open = !n || drives.some(d => !d.fed && !d.held && !feedersOfDrive(sources, d).length);
+  const open = feederAskedOnForm() && (!n || drives.some(d => !d.fed && !d.held && !feedersOfDrive(sources, d).length));   // build 186: never the prompt's wording where none is asked
   return html`<div class="form-group" id="feederGroup_${i}">
     <label>Fed by${n > 1 ? raw(' <span style="font-weight:400;color:var(--text-dim);">&mdash; one per drive</span>') : ''}</label>
     ${lines}
@@ -5794,7 +5836,7 @@ function summaryLinkChips(src) {
   if (isDriveRow(src)) {
     const drives = unitDrives(sources).filter(d => d.src === src);
     const nums = [...new Set([].concat(...drives.map(d => feedersOfDrive(sources, d))).map(f => sources.indexOf(f) + 1))];
-    const unfed = drives.filter(d => !d.fed && !d.held && !feedersOfDrive(sources, d).length).length;
+    const unfed = feederAskedOnForm() ? drives.filter(d => !d.fed && !d.held && !feedersOfDrive(sources, d).length).length : 0;   // build 186
     return html`${nums.length ? html`<span class="src-chip link">Fed by #${nums.join(', #')}</span>` : ''}${unfed
       ? html`<span class="src-chip warn">${nums.length ? unfed + ' without a feeder' : 'No feeder yet'}</span>` : ''}`;
   }
@@ -10920,7 +10962,7 @@ function applyTemplate(val) {
       // shared template (e.g. Standard Pump) but at a different default voltage.
       if (voltOverride && /^Electrical/.test(src.energySource)) src.energySource = voltOverride;
       // …and its device (build 179, gap A5: a VFD unit's row is the drive itself)
-      if (elecDevice && /^Electrical(?:\s|$)/.test(src.energySource) && !src.deviceType) src.deviceType = elecDevice;
+      if (elecDevice && /^Electrical(?:\s|$)/.test(src.energySource) && !src.deviceType) src.deviceType = vfdUnitDevice(elecDevice);
       sources.push(noteDefaultDrain(src));
     }
 
@@ -11014,6 +11056,13 @@ const TEMPLATE_TYPE_VOLTAGE_PROMPT = { 'ATS - Generic': 'ATS', 'Chiller': 'Chill
 // drive (offerTemplateDrives, then Save & New). Its template is shared with the
 // Transformer type, whose row stays blank.
 const EQUIPMENT_ELECTRICAL_DEVICE = { 'VFD': 'VFD' };
+// Build 186: where the facility asks no feeder (feederPromptOn), a VFD unit IS
+// the drive's own procedure, locked out at its upstream breaker: its row starts
+// on "VFD - Upstream Breaker" (build 170; the tech picks Upstream Disconnect for
+// an MCC bucket), which takes no feeder.
+function vfdUnitDevice(device) {
+  return device === 'VFD' && !feederAskedOnForm() ? 'VFD - Upstream Breaker' : device;
+}
 // A template with no rows of its own (build 179, gap A3): the type's standard rows
 // (EQUIPMENT_AUTO_SOURCES) in its place, but none the user's kept rows already
 // cover (the same source, or any Electrical one for an Electrical row).
@@ -11207,7 +11256,7 @@ function dialogShowing() {
 }
 async function offerTemplateDrives() {
   const due = unitDrives(sources).filter(d => d.src && d.src.auto && !(d.fed || d.held));
-  if (!due.length || dialogShowing()) return null;
+  if (!due.length || dialogShowing() || !feederAskedOnForm()) return null;   // build 186
   const session = formSession, one = due.length === 1;
   const v = await askChoice({ id: 'template-drives', defaultValue: 'later', drive: one ? due[0].tag : '',
     title: one ? html`${driveRef(due[0], true)} has no feeder recorded` : html`${due.length} drives have no feeder recorded`,
@@ -18718,7 +18767,7 @@ function collectIncompleteFields(opts) {
     if (isDriveRow(s) && !opts.drivesAsked) {
       const mine = drives.filter(d => d.src === s);
       const unfed = mine.filter(d => !d.fed).map(d => driveName(d) || (d.n > 1 ? 'Unit ' + (d.k + 1) : 'the drive'));
-      if (unfed.length) gaps.push('Feeder for ' + unfed.join(', '));
+      if (unfed.length && feederAskedOnForm()) gaps.push('Feeder for ' + unfed.join(', '));   // build 186
       const open = mine.filter(d => !d.answer).map(d => d.n < 2 ? '' : 'Unit ' + (d.k + 1));
       if (open.length) gaps.push('Drive ' + driveOwnIsolationNoun(s.deviceType) + ' answer' + (open[0] ? ' (' + open.join(', ') + ')' : ''));   // "breaker" on a padlocked breaker (build 171)
     }
@@ -18847,7 +18896,10 @@ function formHasData() {
 // on the form (closed, or "Take the photo").
 // A drive recorded with no ID whose feeder loto-web can't tell yet (held, build
 // 127) isn't asked for its feeder again.
-function drivesToAskAtSave() { return unitDrives(sources).filter(d => !(d.fed || d.held) || !d.answer); }
+function drivesToAskAtSave() {
+  if (!feederAskedOnForm()) return [];   // build 186: the card's buttons only
+  return unitDrives(sources).filter(d => !(d.fed || d.held) || !d.answer);
+}
 function arcFlashToAskAtSave() {
   return arcFlashAskedFor(getEquipType(), getTemplate()) && !photoSlotTaken('equip_arcflash') && !unitAnswers.arcFlashNone;
 }
