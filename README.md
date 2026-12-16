@@ -157,7 +157,7 @@ loto-info-sheet/
 | Layer | Technology |
 |---|---|
 | Frontend | Vanilla HTML / CSS / JavaScript (no framework) |
-| Styling | CSS custom properties, dark theme, mobile-first responsive grid |
+| Styling | CSS custom properties, light theme by default (manual Dark theme toggle in Settings since build 82), mobile-first responsive grid |
 | Storage (primary) | IndexedDB — full-resolution photos as ArrayBuffers |
 | Storage (fallback) | localStorage — JSON metadata, thumbnails, base64 photo fallback |
 | Offline | Service Worker with network-first strategy |

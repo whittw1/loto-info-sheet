@@ -6655,6 +6655,12 @@ Suite at build 108 (desktop browser, web storage): 208 / 208, Lab Vacuum include
 (the first run, before Lab Vacuum, was 205 / 207 with T71 and T91 failing in the
 hidden 0 × 0 pane, as at build 107).
 
+**The release.** wilkins archived build 108 on 2026-10-08 and uploaded it to
+TestFlight (the Xcode archive records "Uploaded to Apple" at 19:29:56Z; its page
+and `sw.js` are identical to `2e9e327`). It never went to the web on its own:
+build 109 carried it there on 2026-10-09 (`48c02b9`, §9). *(Added at rev 290,
+2026-12-16, from doc edits written 2026-11-03 that were never committed.)*
+
 ### Build 107 — no Kinetic on pumps; Kinetic rows name their fan; a scoped "no Electrical source" warning
 
 Two field-app items from loto-web's field-capture plan

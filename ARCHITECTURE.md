@@ -1,6 +1,6 @@
 # LOTO Field Collector — Architecture Reference
 
-**Date:** 2026-12-16 (rev 289 — **older history moved to [`ARCHITECTURE_history_2026.md`](ARCHITECTURE_history_2026.md)** (wilkins: "Move the older change log entries to somewhere else"): the revision log before rev 288, the channel table's builds before 186, and §6's sections for builds 92–175, verbatim; §6 keeps a one-line index of the moved builds. Nothing else rewritten, except §2's stale "wilkins' iPad is on **156**" (now 187). Prior: rev 288 — **build 187 on TestFlight as 1.4 (187)**: archived 02:54:09Z (2026-12-16), uploaded 03:01:54Z, `uploadedBuildNumber` 187, installed on wilkins' iPad. §2 and §6 "Build 187" → "The release". Earlier revisions: the history file.)
+**Date:** 2026-12-16 (rev 290 — **doc edits written 2026-11-03 but never committed, added** (found in the main clone while bringing it level with GitHub; wilkins: "Add them"): §5.4c's build 81 rule (the Gauge / Drain / None line keys off the energy source, `isWaterFamilySource`, not the device) and its `v7.0 · b<build>` header marker; new §5.4d (light theme default, manual Dark theme toggle, build 82) and §5.4e (equipment-name auto-fill survives WebView restores, build 80), both checked against the build 187 code; build 108's "The release" in the history file; README's Styling line. Prior: rev 289 — **older history moved to [`ARCHITECTURE_history_2026.md`](ARCHITECTURE_history_2026.md)** (wilkins: "Move the older change log entries to somewhere else"): the revision log before rev 288, the channel table's builds before 186, and §6's sections for builds 92–175, verbatim; §6 keeps a one-line index of the moved builds. Nothing else rewritten, except §2's stale "wilkins' iPad is on **156**" (now 187). Prior: rev 288 — **build 187 on TestFlight as 1.4 (187)**: archived 02:54:09Z (2026-12-16), uploaded 03:01:54Z, `uploadedBuildNumber` 187, installed on wilkins' iPad. §2 and §6 "Build 187" → "The release". Earlier revisions: the history file.)
 
 **Repo:** [github.com/whittw1/loto-info-sheet](https://github.com/whittw1/loto-info-sheet)
 **Prior standalone doc:** `LOTO_Integration_Architecture.md` in `~/Desktop/Claude Apps/LOTO Information Sheet App/` (April 2026, pre-iOS work — kept for reference, superseded by this file).
@@ -629,8 +629,18 @@ classic pickers at any time with no data migration. Backed by a prod-DB
 usage analysis (2026-07-30: 94% of ~930 water verifications are exactly the
 drain × gauge combos; `Controls` is 48% of ~850 electrical, blanks were 11%).
 
-- **Water/valve sources** (device whose `DEVICE_VERIFICATION_MAP` list has
-  `_placeholders`): since build 176 one line of chips — **Gauge** · **Drain**
+- **Water-family sources**: since **build 81** (2026-08-06) the gate keys
+  off the **energy source, not the device** — `isWaterFamilySource()` = a
+  hot/chw classification (`getTempSuffixFor`) or one of the
+  `WATER_VERIF_COLD_PREFIXES` (DW / Domestic Water / CW / Condenser Water /
+  Glycol / Energy Recovery / Fire Water) — because techs reach Verification
+  before picking a device (field report: DHW/CHW/Condensate sources on a fire
+  pump showed the classic picker while Device was still "-- Select --"). A
+  device, once chosen, must still be valve-family (`isValveVerifDevice`), and
+  the same build closed the inverse leak: a valve device on a NON-water
+  source (a Natural Gas ball valve) gets the classic select, blank-defaulted
+  to `Controls`. Boiler-role rows (`boilerRoleOf`) keep their own pickers.
+  Since build 176 one line of chips — **Gauge** · **Drain**
   · or **None** · More… (`#sv_N.sv-row` in `#verGroup_N`; builds 79–175 had
   two checkboxes, "Drain present" / "Gauge present"). Gauge and Drain switch
   on and off; None is neither, and a tap on Gauge or Drain clears it
@@ -669,8 +679,10 @@ drain × gauge combos; `Controls` is 48% of ~850 electrical, blanks were 11%).
   chips apply there too, with the suffix taken from the override list itself
   (`simpleVerifSuffix`); mixed/electrical overrides keep the classic
   select and blank-default to `Controls` only if the list offers it.
-  Header shows `v7.0 · b79` so the running bundle is identifiable.
+  The header shows `v7.0 · b<build>` (marker added build 79, bumped every
+  build since) so a stale archive is identifiable at a glance.
 - Functions: `simpleVerifEnabled/setSimpleVerif`, `isValveVerifDevice`,
+  `isWaterFamilySource` (+ `WATER_VERIF_COLD_PREFIXES`),
   `synthesizeWaterVerification`, `parseWaterVerification`,
   `updateSimpleVerif`, `applySimpleVerifDefaults`, `simpleVerifExtras` /
   `pickSimpleVerifExtra` (build 162), `tapSimpleVerif` / `pickVerifFromList`
@@ -678,6 +690,37 @@ drain × gauge combos; `Controls` is 48% of ~850 electrical, blanks were 11%).
   `.sv-chip[data-sv]`, `.sv-or`, `.sv-saves` (build 176). The
   `.simple-verif-check` rule (builds 79–175's boxes) shares its painting with
   `.painted-check`, still used by the card's other boxes.
+
+### 5.4d  Light theme default + manual Dark theme toggle (build 82)
+
+Light is the default palette for everyone (per wilkins 2026-08-06); dark is a
+**manual** Settings checkbox ("Dark theme") only — the app never switches
+theme on its own (no time-of-day or system following, explicitly ruled out).
+`:root` carries the light palette (accents darkened from the old dark-theme
+hues so white button text keeps contrast: accent `#2e6cb5`, danger `#c74436`,
+success `#2e9152`, warning `#b07d1e`; bg `#eef1f6`, cards white);
+`body.theme-dark` restores the original dark palette verbatim. The choice
+persists in localStorage `loto_theme` (`'dark'` / `'light'`) and is applied by
+a one-line inline script immediately after `<body>` so there is no
+wrong-theme flash. Both themes share every component — the UI draws from the
+same 16 CSS variables, each set in both blocks — and `manifest.json`'s
+`theme_color`/`background_color` match the light bg. The handful of
+hardcoded `#fff` texts sit on fixed-color chips/buttons and work in both
+themes; iOS status-bar text (dark) is correct for light via the plist
+default.
+
+### 5.4e  Equipment name auto-fill survives WebView restores (build 80)
+
+Selecting an equipment type auto-fills Equipment ID/Name with the type
+string, and changing the type updates a still-auto-filled name while leaving
+a custom name alone. "Still auto-filled" originally meant "equals the
+in-memory `lastAutoFilledEquipName`" — which every iOS WebView restore nulls
+(backgrounding reloads the app), freezing the name after any restore (field
+report 2026-08-06: type changed to Condensing Unit, name stuck on "Domestic
+HW Pump"). Since build 80 a name that exactly equals **any** `equipType`
+option value also counts as auto-filled (auto-fill only ever writes type
+strings, so such a name carries no custom info); genuinely custom names are
+never replaced.
 
 ### 5.5  Saved-panel UX + Copy Source + autosave indicator + the Save & New check + messages + export badges
 
