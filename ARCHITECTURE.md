@@ -1,6 +1,6 @@
 # LOTO Field Collector — Architecture Reference
 
-**Date:** 2026-12-16 (rev 290 — **doc edits written 2026-11-03 but never committed, added** (found in the main clone while bringing it level with GitHub; wilkins: "Add them"): §5.4c's build 81 rule (the Gauge / Drain / None line keys off the energy source, `isWaterFamilySource`, not the device) and its `v7.0 · b<build>` header marker; new §5.4d (light theme default, manual Dark theme toggle, build 82) and §5.4e (equipment-name auto-fill survives WebView restores, build 80), both checked against the build 187 code; build 108's "The release" in the history file; README's Styling line. Prior: rev 289 — **older history moved to [`ARCHITECTURE_history_2026.md`](ARCHITECTURE_history_2026.md)** (wilkins: "Move the older change log entries to somewhere else"): the revision log before rev 288, the channel table's builds before 186, and §6's sections for builds 92–175, verbatim; §6 keeps a one-line index of the moved builds. Nothing else rewritten, except §2's stale "wilkins' iPad is on **156**" (now 187). Prior: rev 288 — **build 187 on TestFlight as 1.4 (187)**: archived 02:54:09Z (2026-12-16), uploaded 03:01:54Z, `uploadedBuildNumber` 187, installed on wilkins' iPad. §2 and §6 "Build 187" → "The release". Earlier revisions: the history file.)
+**Date:** 2026-12-16 (rev 291 — **build 188: the transformer's "Photograph each breaker" list asks for each breaker's mark** (wilkins: "it doesnt ask to mark the arrows in the photos after, i have to do that manually"): the marker opens over the list after each feed photo, and the list shows "Taken, marked" or a Mark button. Built in worktree `loto-xfmr-mark-188`, committed `b778ab3`; **not pushed, not released**. §2 build 188 line, §6 "Build 188" and "Build 184", §11. Prior: rev 290 — **doc edits written 2026-11-03 but never committed, added** (found in the main clone while bringing it level with GitHub; wilkins: "Add them"): §5.4c's build 81 rule (the Gauge / Drain / None line keys off the energy source, `isWaterFamilySource`, not the device) and its `v7.0 · b<build>` header marker; new §5.4d (light theme default, manual Dark theme toggle, build 82) and §5.4e (equipment-name auto-fill survives WebView restores, build 80), both checked against the build 187 code; build 108's "The release" in the history file; README's Styling line. Prior: rev 289 — **older history moved to [`ARCHITECTURE_history_2026.md`](ARCHITECTURE_history_2026.md)** (wilkins: "Move the older change log entries to somewhere else"): the revision log before rev 288, the channel table's builds before 186, and §6's sections for builds 92–175, verbatim; §6 keeps a one-line index of the moved builds. Nothing else rewritten, except §2's stale "wilkins' iPad is on **156**" (now 187). Prior: rev 288 — **build 187 on TestFlight as 1.4 (187)**: archived 02:54:09Z (2026-12-16), uploaded 03:01:54Z, `uploadedBuildNumber` 187, installed on wilkins' iPad. §2 and §6 "Build 187" → "The release". Earlier revisions: the history file.)
 
 **Repo:** [github.com/whittw1/loto-info-sheet](https://github.com/whittw1/loto-info-sheet)
 **Prior standalone doc:** `LOTO_Integration_Architecture.md` in `~/Desktop/Claude Apps/LOTO Information Sheet App/` (April 2026, pre-iOS work — kept for reference, superseded by this file).
@@ -211,6 +211,8 @@ Location as a role since 2026-12-15 04:02:04Z (its own change; §6 "Build 184").
 **Build 186** (a drive's feeder questions follow the facility: off at Marion and Palo Alto, where each VFD is surveyed as its own unit and written as its own procedure) — built 2026-12-15 in worktree `loto-vfd-feeder-186` on branch `vfd-feeder-186` from rev 284's `0f1b7e9`, committed `69dbeac` + `e75a1e1`; loto-web's half (Edit Hospital → "Separate VFD procedures") LIVE 15:37Z. **Released 2026-12-15** (wilkins: "Yes, release 186"): pushed `0f1b7e9..e75a1e1`; **web = b186 live** (`431ed4f`, 15:25:37Z); **on TestFlight as 1.4 (186)** (15:25:57Z) (§6 "Build 186" → "The release").
 
 **Build 187** (Device = Breaker starts Location on Panel, the cursor in the Panel ID box) — built 2026-12-15 in worktree `loto-breaker-panel-187` on branch `breaker-panel-187` from rev 286's `84420b6`, committed `1373e60`; app-only, no loto-web change. **Released 2026-12-15** (wilkins: "Release it"): pushed `84420b6..1373e60`; **web = b187 live** (`3b36729`, 2026-12-16 02:55Z); **on TestFlight as 1.4 (187)** (03:01:54Z) (§6 "Build 187" → "The release").
+
+**Build 188** (the transformer's "Photograph each breaker" list asks for each breaker's mark) — built 2026-12-16 in worktree `loto-xfmr-mark-188` on branch `xfmr-mark-188` from rev 290's `dc0acc7`, committed `b778ab3`; app-only, no loto-web change. **Not pushed, not released** (§6 "Build 188").
 
 **Build 152** (Energy Recovery Water In/Out / In / Out replaces Glycol ER Water) — committed 2026-11-04 on branch
 `energy-recovery-152` (worktree `loto-erw-152`, `8627525` + review fixes `1fab1cb`) on top of rev 166 (`c733b1f`);
@@ -1597,6 +1599,44 @@ unit in it whose delete is no later than the list's stamp had been re-saved by t
 
 ---
 
+### Build 188 — the transformer's photo list asks for each breaker's mark (2026-12-16)
+
+**Asked.** wilkins 2026-12-16: "For the transformer main prompt to take the photos after the information is noted, it
+doesnt ask to mark the arrows in the photos after, i have to do that manually. Can the prompt include marking the
+Primary/secondary photos as well. Does that make sense?" Then "Build it as 188". Decision record:
+`LOTO Information Sheet App/docs/decisions/transformer-prompts-b184.md`. Built in worktree `loto-xfmr-mark-188` on branch
+`xfmr-mark-188` from rev 290's `dc0acc7`, committed `b778ab3`; app-only. **Not pushed, not released.**
+
+**Why it didn't ask.** The mark prompt already existed: Settings → "Ask me to mark the valve after each source photo"
+(on by default; `valveMarkPromptEnabled`) opens the marker ("Where is the Breaker?") after a source photo lands
+(`promptValveMarkAfterPhoto`, build 92). It opens only when no other dialog is up (`anyDialogOpen`), and build 184's
+**Photograph each breaker** list is a dialog (`xfmrPhotoOverlay`), so no photo taken from it was ever asked. A photo from
+the card was.
+
+**The change.**
+- `anyDialogOpen(exceptId)` leaves one overlay out, and `promptValveMarkAfterPhoto` leaves out the photo list: after a
+  primary feed, secondary main or alternate source photo taken from the list, the marker opens on top of it (the later
+  `.dialog-overlay` in the page; same z-index). **Save** or **Skip** goes back to the list; saving repaints it
+  (`saveValveMarks` → `paintPhotoSlot`). A retake from View asks again (a new photo reference has no marks).
+- The Data Plate and the Arc Flash Label get no marker, as before (only `source_N` slots are marked).
+- The Settings switch still decides: off, nothing opens after the photo.
+- The list's source rows (`xfmrPhotoItems`: `markable`, `marked`) say **"✓ Taken, marked"** once every device on the row
+  has its mark on that photo (`fittingMarks` ≥ `valveMarkSlots`, what the export ships). A taken, unmarked row shows
+  **📍 Mark** (`xfmrPhotoMark`: the same marker, over the list), and the count adds **"· N not marked"**. "Done" still means
+  taken: the list's opening after the questions and Save & New's check are unchanged. The intro line adds "Mark each
+  breaker (📍): tap where it is in its photo — loto-web starts its ID box and arrow there."
+- No loto-web change: the marks ship as before (entries.json, the sheet's col 12, the CSV).
+
+**Tests.** T547 (with the setting on: the marker over the list after the primary feed photo, Save back to "Taken,
+marked"; Skip on the secondary main leaves Mark and "1 not marked", and its Mark button opens the marker; the data plate
+gets none; with the setting off nothing opens but the row offers Mark). T268 bumped to build 188 / v7.182. The suite turns
+the prompt off for every other test, so T540 is unchanged. Suite **556 / 556 web and 556 / 556 native-mock**
+(`APP_BASE=http://localhost:8807 node tests/fuzz/run_suite.mjs`, 2026-12-16). Checked in the browser preview: a drawn panel
+photo on the primary feed opened "Where is the Breaker?" over the list; a tap and Save showed "✓ Taken, marked"; a skipped
+secondary main showed 📍 Mark and "2 of 4 done · 1 not marked". Not run inside the Simulator; not tried on the iPad.
+
+---
+
 ### Build 187 — a Breaker's Location starts on Panel (2026-12-15)
 
 **Asked.** wilkins 2026-12-15: "When i select a breaker as a device, the default click for location should be Panel,
@@ -1810,7 +1850,8 @@ photo** opens the camera from that tap (`openCameraInto`: an input of its own wi
 opens the camera only inside a user gesture) and the photo goes into that row's own slot through `handlePhoto`. The
 card's photo button stays and shows the same photo (wilkins asked; the canvas note says so). A taken one shows ✓ and
 View; the list repaints from `paintPhotoSlot`. Later, Done or a tap outside closes it; Save & New still asks for what's
-missing.
+missing. Since build 188 each feed photo taken from it opens the breaker marker on top of it, and its rows show "Taken, marked" or
+a Mark button (§6 "Build 188"); before, the list itself kept the mark prompt from opening.
 
 **The nameplate from the prompts.** The primary feed's and the secondary main's voltages go into Primary V / Secondary
 V while blank ("480V" → "480"), labelled "from the primary feed" / "from the secondary main" (`prefillXfmrVoltage`).
@@ -3753,6 +3794,7 @@ Approximate line numbers (they drift as edits accumulate) — every row refreshe
 | **Build 125:** `takeNewSourceDefaults` (the old source's own defaults; returns the valve it replaced) · `flagPhotoRetake` (`retakeFor`) / `settleSourceChange` · `noteClause(notes)` / `collectSaveNotices` (the photo to retake) / export PASS 1 `map.retakeHs` → PASS 1C misc | 3188 · 3224 / 3234 · 3241 / 12064 / 13867 |
 | **Build 124:** `getTempSuffixFor` (loto-web's release media first) / `takeNewSourceDefaults` (returns a swap) · `deviceSwapNote` / `clearMarksOf` / `settleCustomSource(src, photoMap, slot)` · `settlePendingCustomSources(list, photoMap)` / `handleEnergySourceChange` (ends a custom session) / `saveAndNew` (redraws after a save-time commit) | 1428 / 3180 · 3210 / 9603 / 7963 / 8589 / 12149 |
 | **Build 123:** `typedOf` · `hookTyped` (the test hook's typed text) · `askChoice` (`needsCheck`) / `drainTakingSource` · `settleSourceEnergy` (the drain rule, every path) · `takeNewSourceDefaults` · `waterSpecificCode` (the code and Device rule: the picker, the custom box, a link) · `settleCustomSource` · `settlePendingCustomSources` (`_customFrom`) · `noteClause` · `undoDrainCode` · `nonValveDevice` · `releaseHeldNote` · `sourceTakesDrainLocation` · `updateDrainWhere` / `changeLaterAutoNotes` / `holdsArcFlashPhoto` · `arcFlashAskedFor(type, template)` / `askXfmrOtherSources` (OK waits for a tick) / `showDuplicateDialog` · `executeDuplicate` (skips `equip_arcflash`) | 2147 / 3137 · 3146 · 3174 · 7941 / 4242 / 3954 / 4215 / 12890 |
+| **Build 188:** `anyDialogOpen(exceptId)` · `promptValveMarkAfterPhoto` (the photo list left out) / `xfmrPhotoItems` (`markable`, `marked`) · `paintXfmrPhotoList` (Mark, "not marked") · `xfmrPhotoMark` | 15991 · 16000 / 6220 · 6271 · 6330 |
 | **Build 187:** `breakerStartsOnPanel` (from `handleDeviceTypeChange`, after the Device is set; focuses `src_locid_<n>`) | 14467 · 14435 |
 | **Build 186:** `FEEDER_DEFAULT_OFF` · `feederDefaultOff` · `feederPromptOn` · `setFeederPrefForFacility` (`loto_feeder_prefs`) · `feederAskedOnForm` / the gates in `promptDriveFeeder` · `offerTemplateDrives` · `drivesToAskAtSave` · `collectIncompleteFields` ("Feeder for") · `feederGroupBlock` · `summaryLinkChips` / `vfdUnitDevice` (in `applyTemplate`) / Settings `#settingsFeeder` (in `showSettings`, `onHospitalSelectChange`, `savePhotoSettings`) / T545 | 3841 · 3843 / 5573 · 11257 · 18899 · 5799 · 5835 / 11063 / 985 / 21109 (tests) |
 | **Build 184:** `PRIMARY_FEED_RE` · `isPrimaryFeedRow` / `plainPrimaryFeedRow` (Duplicate) / `askXfmrFeed` (`disconnect`, `voltages`) / `maybeAskTransformer` (the photo list) · `templatePrimaryRow` · `askPrimaryFeedForTemplate` (from `applyTemplate`) · `addPrimaryFeed` · `prefillXfmrVoltage` · `xfmrPrefilled` / `xfmrPhotoItems` · `openXfmrPhotoList` · `openCameraInto` / `plateSlant` · `readPlateText` · `combinePlateReads` · `plateReviewRows` · `askPlateReview` · `applyPlateValues` · `plateRecognizer` · `rotatedJpeg` · `readDataPlate` · `readDataPlatePhoto` / `xfmrQuestionsHtml` (Primary feed, Photos, Read the data plate) / `handlePhoto` (the read after its own camera's photo) · `executeDuplicate` / `TextRecognition` blocks `w`, `tlx`…`try` (`AppDelegate.swift`) · T538–T543 in `tests/photo-regression.js`, fixture `tests/contract/plate-ocr-2026-12-14.json` | 5658 · 5659 / 5890 / 5952 / 6052 · 6087 · 6111 · 6125 · 6158 · 6165 / 6178 · 6203 · 6252 / 6328 · 6372 · 6472 · 6490 · 6510 · 6551 · 6569 · 6582 · 6606 · 6621 / 7029 / 18223 · 19962 / — · 20750–21003 |
