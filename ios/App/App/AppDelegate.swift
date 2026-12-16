@@ -50,6 +50,67 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 
 // ============================================================================
+// SceneDelegate — the UIScene life cycle (build 189)
+// ----------------------------------------------------------------------------
+// iOS 27 stops at launch any app built with the iOS 27 SDK that has no scene
+// life cycle ("Application failed to launch: UIScene life cycle is required
+// for apps built with this SDK"). Build 188, the first archive from Xcode
+// 27.3, closed at once on iOS 27 for that reason. Info.plist's
+// UIApplicationSceneManifest names this class, and UIKit builds the window
+// from Main.storyboard (its LotoBridgeViewController) for the one scene.
+// Kept in this file, like TextRecognition, so project.pbxproj needs no new
+// file reference.
+//
+// Under scenes UIKit no longer calls AppDelegate's open-URL and
+// user-activity methods above: a URL opened in the app (the backup sign-in's
+// lotocollector://backup-link?code=…) or a universal link arrives here, and
+// goes to Capacitor the same way (ApplicationDelegateProxy → the App
+// plugin's "appUrlOpen"). One that launched the app is handed over once the
+// scene is active, when the bridge and its plugins are loaded.
+// ============================================================================
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+
+    var window: UIWindow?
+    private var launchURLContexts: Set<UIOpenURLContext> = []
+    private var launchActivities: [NSUserActivity] = []
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        launchURLContexts = connectionOptions.urlContexts
+        launchActivities = Array(connectionOptions.userActivities)
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        let contexts = launchURLContexts
+        let activities = launchActivities
+        launchURLContexts = []
+        launchActivities = []
+        openURLs(contexts)
+        activities.forEach(continueActivity)
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        openURLs(URLContexts)
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        continueActivity(userActivity)
+    }
+
+    private func openURLs(_ contexts: Set<UIOpenURLContext>) {
+        for context in contexts {
+            var options: [UIApplication.OpenURLOptionsKey: Any] = [.openInPlace: context.options.openInPlace]
+            if let source = context.options.sourceApplication { options[.sourceApplication] = source }
+            if let annotation = context.options.annotation { options[.annotation] = annotation }
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: context.url, options: options)
+        }
+    }
+
+    private func continueActivity(_ activity: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: activity, restorationHandler: { _ in })
+    }
+}
+
+// ============================================================================
 // TextRecognition — custom Capacitor plugin using Apple's Vision framework
 // ----------------------------------------------------------------------------
 // Exposed to JS as `Capacitor.Plugins.TextRecognition`. Single method:

@@ -216,6 +216,7 @@
 //   T545      build 186 (wilkins 2026-12-15): a drive's feeder questions follow the facility (off at Marion and Palo Alto: each VFD is its own procedure)
 //   T546      build 187 (wilkins 2026-12-15): Device = Breaker starts Location on Panel, cursor in the Panel ID box
 //   T547      build 188 (wilkins 2026-12-16): the transformer's photo list opens the marker after each breaker photo; Mark on its rows
+//   T548      build 189 (2026-12-16): the iOS app adopts the UIScene life cycle (build 188 closed at launch on iOS 27)
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -11568,18 +11569,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 188 (was build 122\'s): APP_BUILD and the header label say 188, the service worker\'s cache is loto-collector-v7.182, Xcode\'s CURRENT_PROJECT_VERSION is 188 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 189 (was build 122\'s): APP_BUILD and the header label say 189, the service worker\'s cache is loto-collector-v7.183, Xcode\'s CURRENT_PROJECT_VERSION is 189 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 188 && !!label && +label[1] === 188, 'the build');
+    want(APP_BUILD === 189 && !!label && +label[1] === 189, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.182', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.183', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 188;,CURRENT_PROJECT_VERSION = 188;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 189;,CURRENT_PROJECT_VERSION = 189;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -21355,6 +21356,52 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+  // T548 — the iOS app adopts the UIScene life cycle (build 189)
+  async function t548_sceneLifeCycle() {
+    const N = 'T548 build 189 (build 188 closed at launch on iOS 27: "UIScene life cycle is required for apps built with this SDK"): Info.plist declares a UIApplicationSceneManifest whose one application scene names $(PRODUCT_MODULE_NAME).SceneDelegate and the Main storyboard, with no app-level UIMainStoryboardFile left; AppDelegate.swift defines SceneDelegate as a UIWindowSceneDelegate that hands an opened URL (the backup sign-in link) and a user activity to Capacitor\'s ApplicationDelegateProxy, those that launched the app once the scene is active (inside the Simulator the files are not served: the app running the suite there is the check)';
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
+    const plist = await fetchText('ios/App/App/Info.plist');
+    const swift = await fetchText('ios/App/App/AppDelegate.swift');
+    if (plist === null || swift === null || !/<plist/.test(plist) || !/import UIKit/.test(swift)) {
+      record(N, true, JSON.stringify({ files: 'not served', native: !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) }));
+      return;
+    }
+    // the plist, read as the XML it is: key → value pairs, nested
+    const doc = new DOMParser().parseFromString(plist, 'application/xml');
+    const read = (el) => {
+      if (!el) return undefined;
+      if (el.tagName === 'dict') { const o = {}; const kids = Array.from(el.children); for (let k = 0; k < kids.length; k += 2) o[kids[k].textContent] = read(kids[k + 1]); return o; }
+      if (el.tagName === 'array') return Array.from(el.children).map(read);
+      if (el.tagName === 'true' || el.tagName === 'false') return el.tagName === 'true';
+      return el.textContent;
+    };
+    const top = read(doc.querySelector('plist > dict')) || {};
+    const manifest = top.UIApplicationSceneManifest || {};
+    const roles = (manifest.UISceneConfigurations || {}).UIWindowSceneSessionRoleApplication || [];
+    got.scenes = roles.length;
+    got.delegate = roles[0] && roles[0].UISceneDelegateClassName;
+    got.storyboard = roles[0] && roles[0].UISceneStoryboardFile;
+    got.multiple = manifest.UIApplicationSupportsMultipleScenes;
+    got.appStoryboard = top.UIMainStoryboardFile || 'none';
+    want(roles.length === 1 && got.delegate === '$(PRODUCT_MODULE_NAME).SceneDelegate' && got.storyboard === 'Main', 'the scene manifest');
+    want(got.multiple === false, 'one window only');
+    want(got.appStoryboard === 'none', 'no app-level storyboard');
+    // the delegate class and its hand-overs to Capacitor
+    const body = (/class SceneDelegate: UIResponder, UIWindowSceneDelegate \{([\s\S]*?)\n\}\n/.exec(swift) || [])[1] || '';
+    got.sceneDelegate = !!body;
+    want(!!body, 'class SceneDelegate');
+    const has = (re, what) => { const ok = re.test(body); got[what] = ok; want(ok, what); };
+    has(/func scene\(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>\)\s*\{\s*openURLs\(URLContexts\)/, 'openURLContexts');
+    has(/ApplicationDelegateProxy\.shared\.application\(UIApplication\.shared, open: context\.url, options: options\)/, 'URL to Capacitor');
+    has(/func scene\(_ scene: UIScene, continue userActivity: NSUserActivity\)/, 'continue');
+    has(/ApplicationDelegateProxy\.shared\.application\(UIApplication\.shared, continue: activity/, 'activity to Capacitor');
+    has(/launchURLContexts = connectionOptions\.urlContexts/, 'launch URL kept');
+    has(/func sceneDidBecomeActive\(_ scene: UIScene\)[\s\S]*openURLs\(contexts\)/, 'launch URL handed over when active');
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
   const ALL_TESTS = [t1_sameNameDistinctExports, t2_reExportStability, t3_duplicateEntry,
     t4_crossLinkGate, t4b_hashGateHardAbort, t5_legacyKeyNotSilent, t6_keyFormat, t8_retakeThenDiscard,
     t9_removeMiscThenDiscard, t10_reattachOrphans, t11_duplicateSourceThenRetakeCopy,
@@ -21569,7 +21616,7 @@
     t538_transformerPrimaryFeedFirst, t539_transformerPrimaryFeedLater, t540_transformerPhotoList, t541_nameplateFromThePrompts,
     t542_plateReaderOnRealPlates, t543_readTheDataPlate,
     t544_wholeFacilityEveryDate, t545_feederQuestionsFollowTheFacility, t546_breakerStartsOnPanel,
-    t547_xfmrPhotoListMarks];
+    t547_xfmrPhotoListMarks, t548_sceneLifeCycle];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
