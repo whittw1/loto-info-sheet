@@ -606,7 +606,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b186</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b187</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -1352,7 +1352,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 186;
+const APP_BUILD = 187;
 
 // ============================================================================
 // DATA
@@ -14445,13 +14445,28 @@ function handleDeviceTypeChange(index, value) {
     // A row made a drive is no feeder or transformer breaker (build 122 third review)
     if ((sources[index].role || sourceRoleOf(sources[index])) && isDriveDevice(value)) clearSourceRole(sources[index]);
     sources[index].deviceType = value;
+    const panelFirst = breakerStartsOnPanel(sources[index]);   // build 187
+    if (panelFirst) sources[index].location = 'Panel';
     // Re-render to update verification dropdown based on new device type
     renderSources();
     autoSaveCurrent();
+    if (panelFirst) { const el = document.getElementById('src_locid_' + index); if (el) el.focus(); }
     // Build 122 (D1): a drive gets its feeder and its disconnect answer, asked now
     if (isDriveDevice(value) && isDriveRow(sources[index])) promptDriveFeeder(index);
     offerUpstreamFeederRemoval(sources[index]);   // build 170
   }
+}
+// A breaker's Location starts on Panel (build 187, wilkins 2026-12-15: "When i
+// select a breaker as a device, the default click for location should be Panel,
+// then let me enter the panel name. I would like all other normal locations be
+// available, just that Panel is pre-selected first"; Breaker w/Padlock not:
+// "just breaker on its own"). Only while the row has no Location yet — a pick or a typed one stays — and not on a feeder, secondary
+// main or alternate row (their Location carries the role) or a damper row (its
+// own list). The Panel ID box gets the cursor; every other Location stays a tap
+// away, and a bare "Panel" exports as before.
+function breakerStartsOnPanel(src) {
+  return !!src && src.deviceType === 'Breaker' && !String(src.location || '').trim()
+    && !src._customLoc && !(src.role || sourceRoleOf(src)) && sourceLocationChoices(src).includes('Panel');
 }
 // ---- A drive made "locked out upstream": its old feeder (build 170) ----------
 // A drive row changed to VFD - Upstream Breaker / Disconnect is its own feeder,

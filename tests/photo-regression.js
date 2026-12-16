@@ -214,6 +214,7 @@
 //   T526      build 182 (wilkins 2026-12-09): only the tech's answers fold; an answer the app filled in stays open with its chip lit
 //   T544      build 185 (wilkins 2026-12-15): Export's Facility Filter offers "Whole facility — every date" (All dates + that facility)
 //   T545      build 186 (wilkins 2026-12-15): a drive's feeder questions follow the facility (off at Marion and Palo Alto: each VFD is its own procedure)
+//   T546      build 187 (wilkins 2026-12-15): Device = Breaker starts Location on Panel, cursor in the Panel ID box
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -11566,18 +11567,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 186 (was build 122\'s): APP_BUILD and the header label say 186, the service worker\'s cache is loto-collector-v7.180, Xcode\'s CURRENT_PROJECT_VERSION is 186 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 187 (was build 122\'s): APP_BUILD and the header label say 187, the service worker\'s cache is loto-collector-v7.181, Xcode\'s CURRENT_PROJECT_VERSION is 187 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 186 && !!label && +label[1] === 186, 'the build');
+    want(APP_BUILD === 187 && !!label && +label[1] === 187, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.180', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.181', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 186;,CURRENT_PROJECT_VERSION = 186;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 187;,CURRENT_PROJECT_VERSION = 187;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -21171,6 +21172,55 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+  // T546 — a breaker's Location starts on Panel (build 187)
+  async function t546_breakerStartsOnPanel() {
+    const N = 'T546 build 187 (wilkins 2026-12-15: "When i select a breaker as a device, the default click for location should be Panel, then let me enter the panel name"): Device = Breaker (not Breaker w/Padlock: "just breaker on its own") on a row with no Location sets Location to Panel, the list shows Panel picked, the Panel ID box opens with the cursor in it and what is typed saves as "Panel LP-1"; every other Location stays on the list and a pick of one replaces Panel; a Location already there (picked or custom) stays; Breaker w/Padlock, Disconnect, Switch and VFD - Upstream Breaker leave a blank Location blank; a feeder row is left alone';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const row = (extra) => Object.assign({ energySource: 'Electrical 480V', deviceType: '', deviceId: '', quantity: 1, location: '', duplicate: 'No', verification: '', detail: '', valveState: 'normal', noPhoto: false, collapsed: false }, extra || {});
+    try {
+      fillFormNoSources('AHU-546');
+      // Breaker on a blank row → Panel, the ID box focused
+      sources = [row()]; renderSources();
+      handleDeviceTypeChange(0, 'Breaker');
+      const sel = document.getElementById('src_loc_0'), box = document.getElementById('src_locid_0');
+      got.breaker = [sources[0].location, sel && sel.value, !!box, document.activeElement === box].join(',');
+      want(got.breaker === 'Panel,Panel,true,true', 'Breaker: Panel picked, ID box focused: ' + got.breaker);
+      updateLocationId(0, 'LP-1'); commitSourceLocation(0);
+      got.typed = sources[0].location;
+      want(got.typed === 'Panel LP-1', 'the panel name saves into Location: ' + got.typed);
+      // the other locations are all still there, and a pick of one replaces Panel
+      const opts = Array.from(document.getElementById('src_loc_0').options).map(o => o.value);
+      got.others = ['On Equipment', 'On Wall', 'MCC', 'Front of Equipment', '** Custom Location **'].filter(v => !opts.includes(v)).join('|') || 'all';
+      want(got.others === 'all', 'every other Location still on the list, missing: ' + got.others);
+      handleLocationChange(0, 'On Wall');
+      want(sources[0].location === 'On Wall', 'On Wall replaces Panel: ' + sources[0].location);
+      // a Location already there stays (a pick, an MCC with its ID, a custom one)
+      got.kept = ['On Wall', 'MCC 3', 'Roof hatch'].map(loc => {
+        sources = [row({ location: loc, _customLoc: loc === 'Roof hatch' })]; renderSources();
+        handleDeviceTypeChange(0, 'Breaker');
+        return sources[0].location;
+      }).join('|');
+      want(got.kept === 'On Wall|MCC 3|Roof hatch', 'an existing Location stays: ' + got.kept);
+      // other devices leave a blank Location blank
+      got.others2 = ['Breaker w/Padlock', 'Disconnect', 'Switch', 'VFD - Upstream Breaker'].map(d => {
+        sources = [row()]; renderSources();
+        handleDeviceTypeChange(0, d);
+        return d + ':' + (sources[0].location || 'blank');
+      }).join('|');
+      want(got.others2 === 'Breaker w/Padlock:blank|Disconnect:blank|Switch:blank|VFD - Upstream Breaker:blank', 'other devices leave it blank: ' + got.others2);
+      // a feeder row keeps its own Location
+      sources = [row({ role: 'feeder', location: '' })]; renderSources();
+      handleDeviceTypeChange(0, 'Breaker');
+      got.feeder = sources[0].location || 'blank';
+      want(got.feeder === 'blank', 'a feeder row is left alone: ' + got.feeder);
+    } finally {
+      closeAllPrompts();
+    }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
   // T544 — a whole facility, every date, from Export's Facility Filter
   async function t544_wholeFacilityEveryDate() {
     const N = 'T544 build 185: with one day picked, Export\'s Facility Filter lists that day\'s facilities, then "Whole facility — every date": each facility with units on other dates too, with its all-dates count; picking one sets the Date Filter to All dates and the Facility Filter to that facility (the list then has no groups), the summary says how many dates and that each gets its own Information Sheet, and the ZIP holds only that facility\'s units, one sheet per date; a pick left on the list without its change event exports the same; Not yet exported names its group; with one date on the device there is no second group; the photo-name preview follows the Date Filter';
@@ -21453,7 +21503,7 @@
     t537_group1ReviewFixes,
     t538_transformerPrimaryFeedFirst, t539_transformerPrimaryFeedLater, t540_transformerPhotoList, t541_nameplateFromThePrompts,
     t542_plateReaderOnRealPlates, t543_readTheDataPlate,
-    t544_wholeFacilityEveryDate, t545_feederQuestionsFollowTheFacility];
+    t544_wholeFacilityEveryDate, t545_feederQuestionsFollowTheFacility, t546_breakerStartsOnPanel];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
