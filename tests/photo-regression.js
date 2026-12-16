@@ -215,6 +215,7 @@
 //   T544      build 185 (wilkins 2026-12-15): Export's Facility Filter offers "Whole facility — every date" (All dates + that facility)
 //   T545      build 186 (wilkins 2026-12-15): a drive's feeder questions follow the facility (off at Marion and Palo Alto: each VFD is its own procedure)
 //   T546      build 187 (wilkins 2026-12-15): Device = Breaker starts Location on Panel, cursor in the Panel ID box
+//   T547      build 188 (wilkins 2026-12-16): the transformer's photo list opens the marker after each breaker photo; Mark on its rows
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -11567,18 +11568,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 187 (was build 122\'s): APP_BUILD and the header label say 187, the service worker\'s cache is loto-collector-v7.181, Xcode\'s CURRENT_PROJECT_VERSION is 187 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 188 (was build 122\'s): APP_BUILD and the header label say 188, the service worker\'s cache is loto-collector-v7.182, Xcode\'s CURRENT_PROJECT_VERSION is 188 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 187 && !!label && +label[1] === 187, 'the build');
+    want(APP_BUILD === 188 && !!label && +label[1] === 188, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.181', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.182', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 187;,CURRENT_PROJECT_VERSION = 187;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 188;,CURRENT_PROJECT_VERSION = 188;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -21290,6 +21291,70 @@
   }
 
 
+  // T547 — the transformer's photo list asks for each breaker's mark
+  async function t547_xfmrPhotoListMarks() {
+    const N = 'T547 build 188 (wilkins: "it doesnt ask to mark the arrows in the photos after, i have to do that manually"): with "Ask me to mark the valve after each source photo" on, a breaker photo taken from "Photograph each breaker" opens the marker on top of the list (it waited for no dialog to be open, and the list is one); saving goes back to the list, which says "Taken, marked"; a skipped mark leaves "Taken", a 📍 Mark button and "N not marked" in the count, and the button opens the same marker; the data plate gets no marker; with the setting off nothing opens over the list but the Mark button is there';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const askWas = localStorage.getItem('loto_ask_valve_mark');
+    const marker = () => document.getElementById('valveMarkOverlay');
+    const list = () => document.getElementById('xfmrPhotoOverlay');
+    const row = (n) => ((document.getElementById('xfp_row_' + n) || {}).textContent || '').replace(/\s+/g, ' ').trim();
+    const count = () => (document.getElementById('xfp_count') || {}).textContent || '';
+    const onTop = () => { const o = [...document.querySelectorAll('.dialog-overlay')]; return o.length >= 2 && o[o.length - 1] === marker() && o.includes(list()); };
+    const shoot = async (n, slot, name) => {
+      await cameraTap184(() => xfmrPhotoTake(n), await makePhotoFile(name));
+      await waitFor(() => photos[slot] && photos[slot].dbKey && photos[slot].unsaved === false, 15000, 'the photo ' + slot);
+      await waitForPhotoWritesIdle(15000);
+    };
+    try {
+      await xfmrPrompts('XF-547', 'Standard Electrical', Object.assign({}, XFMR_BASE_184, {
+        'xfmr-other-sources': { value: 'ok', checked: ['UPS output'] }, 'xfmr-alternate': 'UPS-1', 'xfmr-alternate-breaker': '4', 'xfmr-alternate-voltage': '208V' }));
+      setValveMarkPrompt(true);
+      await withDialogs({}, async () => { window.__askChoiceAuto = undefined; openXfmrPhotoList(); });
+      got.rows = [0, 1, 2, 3].map(row).join(' / ');
+      // the primary feed: the marker opens over the list; Save goes back to it
+      await shoot(0, 'source_0', 't547p');
+      await waitFor(() => !!marker(), 8000, 'the marker after the primary feed photo').catch(() => {});
+      got.first = [!!marker(), !!list(), onTop()].join();
+      want(!!marker() && !!list() && onTop(), 'the marker opens on top of the list: ' + got.first);
+      if (marker()) { await markDialogReady(); tapMark(0.4, 0.5); clickById('valveMarkSave'); }
+      got.saved = [!!marker(), !!list(), row(0), count()].join(' | ');
+      want(!marker() && !!list() && /Taken, marked/.test(row(0)) && !document.getElementById('xfp_mark_0') && nearMark(fittingMarks(photos.source_0, sources[0])[0], 0.4, 0.5), 'saved, back on the list: ' + got.saved);
+      want(/^1 of 5 done$/.test(count().trim()), 'the count: ' + count());
+      // the secondary main: Skip leaves it unmarked, with a Mark button on its row
+      await shoot(1, 'source_1', 't547s');
+      await waitFor(() => !!marker(), 8000, 'the marker after the secondary main photo').catch(() => {});
+      want(!!marker() && onTop(), 'the marker again');
+      if (marker()) clickById('valveMarkSkip');
+      got.skipped = [!!list(), row(1), count()].join(' | ');
+      want(!!list() && /Taken/.test(row(1)) && !/marked/.test(row(1)) && !!document.getElementById('xfp_mark_1') && /2 of 5 done · 1 not marked/.test(count()), 'skipped: ' + got.skipped);
+      // its Mark button: the same marker, over the list
+      document.getElementById('xfp_mark_1').click();
+      want(!!marker() && onTop(), 'the Mark button opens the marker over the list');
+      if (marker()) { await markDialogReady(); tapMark(0.6, 0.4); clickById('valveMarkSave'); }
+      got.marked = [row(1), count()].join(' | ');
+      want(/Taken, marked/.test(row(1)) && !document.getElementById('xfp_mark_1') && !/not marked/.test(count()), 'marked from the list: ' + got.marked);
+      // the data plate: no marker
+      await shoot(3, 'equip_dataplate', 't547d');
+      await sleep(400);
+      got.plate = [!!marker(), row(3)].join(' | ');
+      want(!marker() && /Data plate.*Taken/.test(row(3)) && !document.getElementById('xfp_mark_3'), 'the data plate gets no marker: ' + got.plate);
+      // the setting off: nothing opens, the row offers Mark
+      setValveMarkPrompt(false);
+      await shoot(2, 'source_2', 't547u');
+      await sleep(400);
+      got.off = [!!marker(), row(2), count()].join(' | ');
+      want(!marker() && !!document.getElementById('xfp_mark_2') && /4 of 5 done · 1 not marked/.test(count()), 'the setting off: ' + got.off);
+      closeXfmrPhotoList();
+    } finally {
+      closeValveMarkDialog(); closeXfmrPhotoList();
+      try { if (askWas === null) localStorage.removeItem('loto_ask_valve_mark'); else localStorage.setItem('loto_ask_valve_mark', askWas); } catch (e) {}
+    }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
   const ALL_TESTS = [t1_sameNameDistinctExports, t2_reExportStability, t3_duplicateEntry,
     t4_crossLinkGate, t4b_hashGateHardAbort, t5_legacyKeyNotSilent, t6_keyFormat, t8_retakeThenDiscard,
     t9_removeMiscThenDiscard, t10_reattachOrphans, t11_duplicateSourceThenRetakeCopy,
@@ -21503,7 +21568,8 @@
     t537_group1ReviewFixes,
     t538_transformerPrimaryFeedFirst, t539_transformerPrimaryFeedLater, t540_transformerPhotoList, t541_nameplateFromThePrompts,
     t542_plateReaderOnRealPlates, t543_readTheDataPlate,
-    t544_wholeFacilityEveryDate, t545_feederQuestionsFollowTheFacility, t546_breakerStartsOnPanel];
+    t544_wholeFacilityEveryDate, t545_feederQuestionsFollowTheFacility, t546_breakerStartsOnPanel,
+    t547_xfmrPhotoListMarks];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
