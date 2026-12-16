@@ -606,7 +606,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b187</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b188</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -1352,7 +1352,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 187;
+const APP_BUILD = 188;
 
 // ============================================================================
 // DATA
@@ -6225,7 +6225,10 @@ function xfmrPhotoItems() {
     const title = role === 'alternate' ? alternateSourceKindOf(s) : (role === 'primaryFeed' ? 'Primary feed' : 'Secondary main');
     const place = String(sourceLocationForExport(s)).replace(/^[^:]*:\s*/, '');
     const volts = String(s.energySource || '').replace(/^Electrical\s*/, '');
-    items.push({ src: s, title, sub: [place, volts].filter(Boolean).join(' · '), done: sourcePhotoTaken(i) });
+    const done = sourcePhotoTaken(i);
+    // marked (build 188): every device on the row has its mark on this photo — what the export ships
+    const marked = done && fittingMarks(photos['source_' + i], s).length >= valveMarkSlots(s);
+    items.push({ src: s, title, sub: [place, volts].filter(Boolean).join(' · '), done, markable: true, marked });
   });
   const inApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   items.push({ slot: 'equip_dataplate', title: 'Data plate', sub: inApp ? 'The transformer’s nameplate — then Read the data plate fills the nameplate boxes.' : 'The transformer’s nameplate.',
@@ -6246,7 +6249,7 @@ function openXfmrPhotoList() {
   const items = xfmrPhotoItems();
   if (typeof window.__askChoiceAuto === 'function') {
     let v;
-    try { v = window.__askChoiceAuto({ id: 'xfmr-photos', items: items.map(it => ({ title: it.title, sub: it.sub, done: it.done })) }); } catch (e) { v = 'later'; }
+    try { v = window.__askChoiceAuto({ id: 'xfmr-photos', items: items.map(it => ({ title: it.title, sub: it.sub, done: it.done, marked: it.marked })) }); } catch (e) { v = 'later'; }
     return Promise.resolve(v);
   }
   closeXfmrPhotoList();
@@ -6270,20 +6273,22 @@ function paintXfmrPhotoList() {
   if (!ov) return;
   const items = _xfmrPhotoItems = xfmrPhotoItems();
   const done = items.filter(it => it.done).length;
+  const unmarked = items.filter(it => it.done && it.markable && !it.marked).length;   // build 188
   const btn = 'min-height:44px;padding:0 14px;font-size:14px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;';
   ov.innerHTML = html`<div class="dialog" style="max-width:560px;width:100%;">
     <h3 style="margin:0 0 4px 0;">Photograph each breaker</h3>
-    <div style="font-size:13px;color:var(--text-dim);margin:0 0 8px;line-height:1.45;">Tap a camera to take that photo. Each one goes on its own row &mdash; the camera on each source card stays.</div>
+    <div style="font-size:13px;color:var(--text-dim);margin:0 0 8px;line-height:1.45;">Tap a camera to take that photo. Each one goes on its own row &mdash; the camera on each source card stays. Mark each breaker (&#128205;): tap where it is in its photo &mdash; loto-web starts its ID box and arrow there.</div>
     <div style="max-height:60vh;overflow-y:auto;">${items.map((it, n) => html`<div id="xfp_row_${n}" style="display:flex;align-items:center;gap:10px;padding:10px 0;${n < items.length - 1 ? 'border-bottom:1px solid var(--border);' : ''}">
       <div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:700;">${it.title}</div><div style="font-size:12px;color:var(--text-dim);line-height:1.35;">${it.sub}</div></div>
-      ${it.done ? html`<span id="xfp_done_${n}" style="color:#1f7a4d;font-weight:700;font-size:14px;white-space:nowrap;">&#10003; ${it.slot === 'equip_arcflash' && unitAnswers.arcFlashNone && !photoSlotTaken('equip_arcflash') ? 'No label' : 'Taken'}</span>` : ''}
+      ${it.done ? html`<span id="xfp_done_${n}" style="color:#1f7a4d;font-weight:700;font-size:14px;white-space:nowrap;">&#10003; ${it.slot === 'equip_arcflash' && unitAnswers.arcFlashNone && !photoSlotTaken('equip_arcflash') ? 'No label' : (it.marked ? 'Taken, marked' : 'Taken')}</span>` : ''}
+      ${it.done && it.markable && !it.marked ? html`<button type="button" class="btn btn-primary" id="xfp_mark_${n}" onclick="xfmrPhotoMark(${n})" style="${btn}">&#128205; Mark</button>` : ''}
       ${it.noLabel && !it.done ? html`<button type="button" class="btn btn-outline" id="xfp_none_${n}" onclick="xfmrPhotoNoLabel()" style="${btn}">No label</button>` : ''}
       ${it.done && (it.slot !== 'equip_arcflash' || photoSlotTaken('equip_arcflash'))
         ? html`<button type="button" class="btn btn-outline" id="xfp_view_${n}" onclick="xfmrPhotoView(${n})" style="${btn}">View</button>`
         : html`<button type="button" class="btn btn-primary" id="xfp_take_${n}" onclick="xfmrPhotoTake(${n})" style="${btn}">${raw(CAMERA_SVG)} Take photo</button>`}
     </div>`)}</div>
     <div style="display:flex;align-items:center;gap:8px;padding-top:12px;">
-      <span id="xfp_count" style="flex:1;font-size:13px;color:var(--text-dim);">${done} of ${items.length} done</span>
+      <span id="xfp_count" style="flex:1;font-size:13px;color:var(--text-dim);">${done} of ${items.length} done${unmarked ? ` \u00b7 ${unmarked} not marked` : ''}</span>
       <button type="button" class="btn btn-outline" id="xfp_later" onclick="closeXfmrPhotoList()" style="${btn}">Later</button>
       <button type="button" class="btn btn-primary" id="xfp_close" onclick="closeXfmrPhotoList()" style="${btn}">Done</button>
     </div></div>`;
@@ -6320,6 +6325,14 @@ function xfmrPhotoView(n) {
   if (slot) takePhoto(slot);   // a taken photo opens its View / Retake dialog, as on the card
 }
 function xfmrPhotoNoLabel() { setArcFlashNone(true); paintXfmrPhotoList(); }
+// 📍 Mark on a taken breaker photo (build 188): the same marker as the card's,
+// over the list; saving it repaints the list (paintPhotoSlot).
+function xfmrPhotoMark(n) {
+  const it = (_xfmrPhotoItems || [])[n];
+  const slot = it && xfmrItemSlot(it);
+  if (!slot) { showToast('That row is gone — the list is up to date now', true); paintXfmrPhotoList(); return; }
+  openValveMarkDialog(slot);
+}
 
 // ---- Read the data plate (build 184) -------------------------------------------
 // wilkins 2026-12-14: the nameplate "could be populated by … scanning the data
@@ -15975,13 +15988,17 @@ function setValveMarkPrompt(on) {
   try { localStorage.setItem('loto_ask_valve_mark', on ? '1' : '0'); } catch (e) {}
   ['settingsAskValveMark', 'valveMarkAsk'].forEach(id => { const c = document.getElementById(id); if (c) c.checked = !!on; });
 }
-function anyDialogOpen() {
-  return Array.from(document.querySelectorAll('.dialog-overlay')).some(o => getComputedStyle(o).display !== 'none');
+function anyDialogOpen(exceptId) {
+  return Array.from(document.querySelectorAll('.dialog-overlay')).some(o => o.id !== exceptId && getComputedStyle(o).display !== 'none');
 }
 // After a source photo lands (capture or reuse): ask where the valve is —
-// unless turned off, or another dialog is already up.
+// unless turned off, or another dialog is already up. The transformer's
+// "Photograph each breaker" list doesn't count (build 188): its photos are
+// the ones to mark, and the marker opens on top of it — wilkins 2026-12-16:
+// "it doesnt ask to mark the arrows in the photos after, i have to do that
+// manually". Closing the marker goes back to the list.
 function promptValveMarkAfterPhoto(slot) {
-  if (!/^source_\d+$/.test(slot || '') || !valveMarkPromptEnabled() || anyDialogOpen()) return;
+  if (!/^source_\d+$/.test(slot || '') || !valveMarkPromptEnabled() || anyDialogOpen('xfmrPhotoOverlay')) return;
   openValveMarkDialog(slot, { auto: true });
 }
 function closeValveMarkDialog() {
