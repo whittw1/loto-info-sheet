@@ -217,6 +217,10 @@
 //   T546      build 187 (wilkins 2026-12-15): Device = Breaker starts Location on Panel, cursor in the Panel ID box
 //   T547      build 188 (wilkins 2026-12-16): the transformer's photo list opens the marker after each breaker photo; Mark on its rows
 //   T548      build 189 (2026-12-16): the iOS app adopts the UIScene life cycle (build 188 closed at launch on iOS 27)
+//   T549      build 190 (wilkins 2026-12-16): a drawing register per facility — imported by header names, write-once (Earlier), tag matching
+//   T550      build 190: a transformer picked from the register — the card, prefilled primary feed / secondary main, banner, Save & New, photo list
+//   T551      build 190: an ATS picked from the register — feeds, Transition / Bypass in the app's record, suggestions, a late match
+//   T552      build 190: drawingCheck rides in entries.json's unitAnswers only (the sheet unchanged); not-yet-surveyed; a copy starts unchecked
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -11569,18 +11573,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 189 (was build 122\'s): APP_BUILD and the header label say 189, the service worker\'s cache is loto-collector-v7.183, Xcode\'s CURRENT_PROJECT_VERSION is 189 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 190 (was build 122\'s): APP_BUILD and the header label say 190, the service worker\'s cache is loto-collector-v7.184, Xcode\'s CURRENT_PROJECT_VERSION is 190 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 189 && !!label && +label[1] === 189, 'the build');
+    want(APP_BUILD === 190 && !!label && +label[1] === 190, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.183', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.184', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 189;,CURRENT_PROJECT_VERSION = 189;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 190;,CURRENT_PROJECT_VERSION = 190;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -21402,6 +21406,351 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+  // ---- Build 190: the drawing registers (transformer + transfer switch) ----
+  // A made-up facility and register (never Palo Alto's own data): Bldg 9X with
+  // two transformers and two switches, Bldg 8 with one transformer.
+  const REG190 = 'Test190';
+  const XF190_HEAD = ['Building', 'Transformer tag (as drawn)', 'One-line sheet', 'Drawing set', 'Location as drawn', 'Interior / exterior', 'kVA', '%Z',
+    'Primary V', 'Secondary V', 'Primary shutoff', 'Fed from', 'Secondary shutoff', 'Secondary lands on / feeds',
+    'Other downstream devices (machine-read, check)', 'Special considerations (backfeed, ATS, solar, UPS)', 'Drawing conflicts and notes', 'Field-verify items', 'Asset inventory match (name-based)'];
+  const XF190_ROWS = [
+    ['Bldg 9X', '9X_T-9X', 'E-901', '2021 one-line set (test)', 'Rm 901', 'Interior', '75', '3.5', '480', '208', 'CB 9X_T-9X, Square D (FD), 150 A', 'PNL 9X_DP9, Rm 900, 480V 300A',
+      'CB 9X_P9 Main, Square D (LA), 400 A', 'PNL 9X_P9, Rm 901, 208V 400A', '', 'Secondary feeds the N terminal of ATS 9X_ATS-T1.', 'Sheet E-901 shows 9X_DP9 as 9X_DP-9.', '', ''],
+    ['Bldg 9X', '9X_T-9Y', 'E-901', '2015 design set (test), not as-built', 'Roof', 'Exterior', '45', '', '480', '208', 'DISC 9X_T-9Y Disc, Roof, with FU 60 A', 'PNL 9X_DP9, Rm 900',
+      'None drawn', 'PNL 9X_P9Y, Rm 902, 208V', '', 'None identified on the drawing.', 'None', '', ''],
+    [], ['Bldg 8', '8_T-8A', 'E-801', '2021 one-line set (test)', 'Rm 801', 'Interior', '30', '', '480', '208', 'CB 8_T-8A, GE, 50 A', 'SWBD 8_MSB, Rm 800', 'CB 8_P8 Main', 'PNL 8_P8', '', 'None identified on the drawing.', '', '', '']];
+  const ATS190_HEAD = ['Building', 'Transfer switch tag (as drawn)', 'Other names for this switch', 'One-line sheet', 'Drawing set', 'Location as drawn', 'Interior / exterior',
+    'Type as labeled', 'Rating as drawn', 'Transition type (open / closed / delayed)', 'Bypass-isolation', 'Normal source panel', 'Normal source breaker / shutoff', 'Normal source sheet',
+    'Transformer on normal side (transformer register)', 'Emergency source panel', 'Emergency source breaker / shutoff', 'Emergency source sheet', 'Transformer on emergency side (transformer register)',
+    'Load side panel fed', 'Load side main breaker', 'Transformers on load side (transformer register)', 'Other sources or stored energy on load side',
+    'Special considerations (backfeed, ATS, solar, UPS)', 'Drawing conflicts and notes', 'Field-verify items', 'Asset inventory match (name-based)', 'Manufacturer / model (asset inventory)'];
+  const ATS190_ROWS = [
+    ['Bldg 9X', '9X_ATS-T1', '"9X_9ATS-1" (E-902 label); "ATS 9-PH-1" (field label)', 'E-902', '2021 one-line set (test)', 'Rm 900', 'Interior', 'ATS', '400 A', 'Not shown on the drawing', 'No bypass drawn',
+      'PNL 9X_LDP9, Rm 900, 208V', 'CB 9X_ATS-T1, GE (TFJ), 150 A', 'E-902', '9X_T-9X', 'PNL 9X_EM9, Rm 900, 208V', 'CB 9X_9ATS-1, Square D (LA), 300 A', 'E-903', '',
+      'PNL 9X_EML, Rm 905, 208V', 'CB 9X_EML Main, 400 A', '', 'UPS: CB 9X_UPS Main on PNL 9X_EML', 'Cascaded: the emergency source of this switch is fed from MTS 9X_MT9.', 'None', '', 'ATS-T1', 'ASCO 7000 / 7ACTS'],
+    ['Bldg 9X', '9X_MT9', '', 'E-903', '2021 one-line set (test)', 'Exterior', 'Exterior', 'MTS (manual)', '400 A', 'Manual transfer switch as labeled', 'No bypass drawn',
+      'SWBD 9X_MSB', 'CB 9X_MT9 N', 'E-903', '', 'DISC 9X_Temp Gen Hookup', 'None drawn', 'E-903', '', 'PNL 9X_EM9', '', '', 'None found on the sheets read', 'None identified on the drawing.', '', '', '', '']];
+  const XREF190 = [['Transformer cross-ref (title row)'], ['Building', 'Transfer switch tag (as drawn)', 'Side of the switch', 'Transformer tag (as drawn)', 'Relation', 'Transformer register tab'],
+    ['Bldg 9X', '9X_ATS-T1', 'Normal', '9X_T-9X', 'Secondary feeds the N terminal', 'Bldg 9X']];
+  const xfSheets190 = () => [{ name: 'Read me', rows: [['Palo Alto style register (test)'], ['Not field-verified']] },
+    { name: 'All transformers', rows: [XF190_HEAD].concat(XF190_ROWS) },
+    { name: 'Bldg 9X', rows: [['Bldg 9X transformers'], [], XF190_HEAD.slice(1, 12)].concat(XF190_ROWS.slice(0, 2).map(r => r.slice(1, 12))) }];
+  const atsSheets190 = () => [{ name: 'All transfer switches', rows: [ATS190_HEAD].concat(ATS190_ROWS) }, { name: 'Transformer cross-ref', rows: XREF190 }];
+  // Run fn with the test facility set and its register imported; everything put back after
+  async function withRegs190(fn, opts) {
+    opts = opts || {};
+    const hcWas = getHospitalCode();
+    const clear = async () => { _drawingRegs = {}; _drawingRegsEarlier = {}; try { await saveMetadataMany({ drawing_registers: {}, drawing_registers_earlier: {} }); } catch (e) {} };
+    await clear();
+    setHospitalCode(REG190);
+    try {
+      if (!opts.empty) {
+        await importDrawingRegisterSheets(REG190, 'test-xfmr-190.xlsx', xfSheets190(), false);
+        await importDrawingRegisterSheets(REG190, 'test-ats-190.xlsx', atsSheets190(), false);
+      }
+      return await fn();
+    } finally {
+      document.querySelectorAll('#drawingPickOverlay,#drawingCardOverlay').forEach(o => o.remove());
+      await clear();
+      setHospitalCode(hcWas);
+    }
+  }
+  // A new unit of `type` in Bldg 9X, its questions answered from `table` (a value or a function of the question)
+  async function unit190(name, type, table, voltage) {
+    fillFormNoSources(name);
+    setBuilding('Building 9X');
+    photos = {}; paintEquipPhotoSlots();
+    document.getElementById('equipTemplate').value = '';
+    document.getElementById('equipType').value = type;
+    const asked = [];
+    const choice = (o) => { asked.push(o.id); const v = table[o.id]; return v === undefined ? 'cancel' : (typeof v === 'function' ? v(o) : v); };
+    await withDialogs({ confirm: true, choice }, async () => {
+      handleEquipTypeChange();
+      await sleep(0);
+      if (document.getElementById('templatePromptOverlay')) applyTemplatePromptChoice('Standard Electrical');
+      if (document.getElementById('templateConfirmOverlay')) confirmTemplateChange('Standard Electrical');
+      await settle(24);
+      if (voltage && document.getElementById('voltageOverlay')) { applyVoltageChoice(voltage); await settle(24); }
+    });
+    closeAllPrompts();
+    return asked.join(' > ');
+  }
+  const typed190 = (o) => o.input.value;
+  const drawnVolt190 = (o) => ((o.choices || []).find(c => c.primary) || {}).value || 'skip';
+  const bannerText190 = () => ((document.getElementById('drawingBanner') || {}).textContent || '').replace(/\s+/g, ' ').trim();
+
+  // T549 — a register is imported per facility, by its headers, write-once
+  async function t549_drawingRegisterImport() {
+    const N = 'T549 build 190 (wilkins 2026-12-16: "If I get 1 lines, I want this for other sites as well"): Settings imports a drawing register for the facility it shows — the "All transformers" / "All transfer switches" / "Transformer cross-ref" tables found by their header names (a title row above them, a Read me tab and per-building tabs with no Building column passed over; any column order); a file with one kind leaves the other as it was; a real .xlsx (ExcelJS) reads the same; kept in the photo database (read again at launch); tags match without the building prefix, by other names and within the unit\'s building ("Building 9X" = "Bldg 9X"), the empty box listing what has no unit yet; the cell style parsed (PNL/CB/DISC/FU … at DISC/DISTR, prose and XF never); write-once — an import, Remove and a put-back keep the set they replace under Earlier (5 kept, one copy of the same register), and every write merges with what is stored, not this tab\'s memory';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const sel = document.getElementById('settingsHospital'), custom = document.getElementById('settingsHospitalCustom');
+    const selWas = sel && sel.value, customWas = custom && custom.value;
+    await withRegs190(async () => {
+      const R = () => drawingRegFor(REG190) || {};
+      const n = (k) => (R()[k] && R()[k].rows) ? R()[k].rows.length : 0;
+      got.counts = [n('transformer'), n('ats'), n('xref'), (_drawingRegsEarlier[REG190] || []).length].join();
+      want(got.counts === '3,2,1,1', 'two imports: 3 transformers, 2 switches, 1 link, the first set kept under Earlier: ' + got.counts);
+      const t = drawingRowByTag(REG190, 'transformer', '9X_T-9X') || {};
+      got.cols = [t.b, t.tag, t.sheet, t.set, t.pv, t.sv, t.fed, t.lands].join(' | ');
+      want(got.cols === 'Bldg 9X | 9X_T-9X | E-901 | 2021 one-line set (test) | 480 | 208 | PNL 9X_DP9, Rm 900, 480V 300A | PNL 9X_P9, Rm 901, 208V 400A', 'columns by header: ' + got.cols);
+      const a = drawingRowByTag(REG190, 'ats', '9X_ATS-T1') || {};
+      got.other = (a.other || []).join(' / ');
+      want(got.other === '9X_9ATS-1 / ATS 9-PH-1', 'other names: ' + got.other);
+      // matching
+      const m = (kind, q, b) => drawingMatches(REG190, kind, q, b).map(x => x.row.tag).join(',');
+      got.match = [m('transformer', 't9x', 'Building 9X'), m('ats', 'ATS 9-PH-1', 'Building 9X'), m('ats', '9ats1', ''), m('transformer', 'T-8A', 'Building 9X'), m('transformer', '', 'Building 9X'), m('transformer', '', 'Bldg 8')].join(' | ');
+      want(got.match === '9X_T-9X | 9X_ATS-T1 | 9X_ATS-T1 | 8_T-8A | 9X_T-9X,9X_T-9Y | 8_T-8A', 'matching: ' + got.match);
+      got.short = [drawingShortTag(t), drawingShortTag({ tag: 'ATS-A', b: 'Bldg 710' }), drawingShortTag({ tag: 'FH_FH', b: 'Fisher House (FH)' }), drawingShortTag({ tag: '100_EATS1031A', b: 'Bldg 103' })].join(',');
+      got.short += ',' + drawingShortTag({ tag: '4_T3', b: 'Bldg 4 (Main Hospital)' }) + ',' + drawingVolts('12,470-480V');
+      want(got.short === 'T-9X,ATS-A,FH,100_EATS1031A,T3,12470V', 'the prefix only where it is the building\'s: ' + got.short);
+      got.keys = [drawingBldgKeys('Building 100').join('/'), drawingBldgKeys('Bldg 100').join('/'), drawingBldgKeys('Fisher House (FH)').join('/')].join(' | ');
+      want(got.keys === '100 | 100 | FISHERHOUSEFH/FH/FISHER', 'building keys: ' + got.keys);
+      const dev = (c, b) => { const d = drawingDevice(c, b); return d ? d.kind + ':' + d.name : '-'; };
+      got.devices = [dev('PNL 4_4EMDP, Rm C140, 208V', 'Bldg 4'), dev('CB 4_4ATS-3, Square D (LA), 300 A', 'Bldg 4'), dev('FU 43_EVCS at DISC 43_EVCS (EV)', 'Bldg 43'),
+        dev('DISTR SWBD AH, EMER ELEC RM 1-EC4', 'Bldg 710'), dev('DISC 4_XF T-3EM Sec Disc (secondary of XF 4_T-3EM, Roof)', 'Bldg 4'), dev('None drawn', 'Bldg 4'),
+        dev('XF 6_Emerg ATS (E) secondary (150 kVA)', 'Bldg 6'), dev('200 A, 3-pole breaker, position 3 of DISTR SWBD AH', 'Bldg 710'), dev('MAIN EMERGENCY SWITCHGEAR 710-E', 'Bldg 710'),
+        dev('CB ME_Bldg 5 (E), GE (TJL), 400 A', 'Bldg 5')].join(' | ');
+      want(got.devices === 'PNL:4EMDP | CB:4ATS-3 | FU:EVCS | DISTR:SWBD AH | DISC:XF T-3EM Sec Disc | - | - | - | - | CB:ME_Bldg 5', 'the cell style: ' + got.devices);
+      got.show = drawingShowText('Secondary feeds ATS 9X_ATS-T1 (CB 9X_9ATS-1); fed from ME_EPD', 'Bldg 9X');
+      want(got.show === 'Secondary feeds ATS ATS-T1 (CB 9ATS-1); fed from ME_EPD', 'the card\'s text without its own prefix: ' + got.show);
+      // kept in the photo database: read again as at launch
+      _drawingRegs = {}; _drawingRegsEarlier = {};
+      await loadDrawingRegisters();
+      got.reloaded = [n('transformer'), n('ats'), (_drawingRegsEarlier[REG190] || []).length].join();
+      want(got.reloaded === '3,2,1', 'read again from the database: ' + got.reloaded);
+      // a real .xlsx through the file reader (ExcelJS), its tables a row down
+      const wb = new ExcelJS.Workbook();
+      const add = (name, rows) => { const ws = wb.addWorksheet(name); rows.forEach(r => ws.addRow(r)); };
+      add('Read me', [['A test register'], []]);
+      add('All transformers', [['All transformers (title row)'], XF190_HEAD].concat(XF190_ROWS.filter(r => r.length).map(r => r.map(c => /^\d+(\.\d+)?$/.test(c) ? Number(c) : c))));
+      const file = new File([await wb.xlsx.writeBuffer()], 'test-xfmr-190b.xlsx');
+      const sheets = await readWorkbookSheets(file);
+      got.xlsx = sheets.map(s => s.name).join(',') + ' → ' + await importDrawingRegisterSheets(REG190, file.name, sheets, false);
+      want(/→ true$/.test(got.xlsx) && n('transformer') === 3 && n('ats') === 2 && R().transformer.file === 'test-xfmr-190b.xlsx', 'a real workbook: ' + got.xlsx);
+      got.num = [drawingRowByTag(REG190, 'transformer', '9X_T-9X').kva, drawingRowByTag(REG190, 'transformer', '9X_T-9X').pv].join();
+      want(got.num === '75,480', 'numbers read as text: ' + got.num);
+      // nothing in it: refused, nothing changed
+      const before = JSON.stringify(R());
+      const toasts = await withToasts(async () => { got.none = await importDrawingRegisterSheets(REG190, 'not-a-register.xlsx', [{ name: 'Sheet1', rows: [['Building', 'Name'], ['Bldg 1', 'x']] }], false); });
+      want(got.none === false && JSON.stringify(R()) === before && toasts.some(t => /No transformer or transfer switch register/.test(t)), 'a workbook with no register: ' + toasts.join(' / '));
+      want((_drawingRegsEarlier[REG190] || []).length === 1, 'the same register again takes no earlier slot: ' + (_drawingRegsEarlier[REG190] || []).length);
+      // write-once: five more registers (each a little different) keep five earlier sets, the newest first
+      const xfVar = (k) => { const sh = xfSheets190(); sh[1].rows = sh[1].rows.map((r, i) => i === 1 ? r.map((c, j) => j === 6 ? String(100 + k) : c) : r); return sh; };
+      for (let k = 0; k < 5; k++) await importDrawingRegisterSheets(REG190, 'again-' + k + '.xlsx', xfVar(k), false);
+      await importDrawingRegisterSheets(REG190, 'again-4-copy.xlsx', xfVar(4), false);   // the same as the one in use
+      got.earlier = (_drawingRegsEarlier[REG190] || []).map(x => (x.transformer || {}).file).join(',');
+      want(got.earlier === 'again-3.xlsx,again-2.xlsx,again-1.xlsx,again-0.xlsx,test-xfmr-190b.xlsx' && R().transformer.file === 'again-4-copy.xlsx', 'Earlier keeps 5, newest first: ' + got.earlier);
+      // Settings: the facility it shows; Remove keeps it under Earlier; put back
+      if (sel) { if (!sel.querySelector('option[value="__custom__"]')) sel.add(new Option('Custom…', '__custom__')); sel.value = '__custom__'; }
+      if (custom) custom.value = REG190;
+      paintDrawingRegisterSettings();
+      got.summary = document.getElementById('settingsDrawingsSummary').textContent;
+      want(/^3 transformers \(again-4-copy\.xlsx, .+\) · 2 transfer switches \(test-ats-190\.xlsx, .+\) · 1 link between them\. 5 earlier sets kept\.$/.test(got.summary)
+        && document.getElementById('settingsDrawingsRemove').style.display === '' && document.getElementById('settingsDrawingsEarlier').style.display === '', 'Settings: ' + got.summary);
+      await withDialogs({ confirm: true }, async () => { await removeDrawingRegisterForSettingsFacility(); });
+      got.removed = [!!drawingRegFor(REG190), ((_drawingRegsEarlier[REG190] || [])[0] || {}).transformer.file, (_drawingRegsEarlier[REG190] || []).length].join();
+      want(got.removed === 'false,again-4-copy.xlsx,5', 'Remove: kept under Earlier: ' + got.removed);
+      await withDialogs({ choice: { 'drawing-earlier': 'k0' } }, async () => { await putBackEarlierDrawingRegister(); });
+      got.back = [n('transformer'), n('ats'), (R().transformer || {}).file, (_drawingRegsEarlier[REG190] || []).length].join();
+      want(got.back === '3,2,again-4-copy.xlsx,4', 'put back: ' + got.back);
+      const stored = await getMetadataMany(['drawing_registers', 'drawing_registers_earlier']);
+      got.stored = [((stored.drawing_registers[REG190] || {}).transformer || {}).file, (stored.drawing_registers_earlier[REG190] || []).length].join();
+      want(got.stored === 'again-4-copy.xlsx,4', 'stored as shown: ' + got.stored);
+      // a write merges with what is STORED: a memory copy that never loaded drops nothing (build 190 review)
+      _drawingRegs = {}; _drawingRegsEarlier = {};
+      await importDrawingRegisterSheets('Other190', 'other-190.xlsx', xfSheets190(), false);
+      const st2 = await getMetadataMany(['drawing_registers', 'drawing_registers_earlier']);
+      got.merged = [Object.keys(st2.drawing_registers).sort().join(), (st2.drawing_registers_earlier[REG190] || []).length, Object.keys(_drawingRegs).sort().join()].join(' | ');
+      want(got.merged === 'Other190,Test190 | 4 | Other190,Test190', 'merged with what is stored: ' + got.merged);
+      // a launch's read that finishes after a write leaves the newer copy in memory
+      const late = loadDrawingRegisters();
+      await importDrawingRegisterSheets('Other190', 'other-190b.xlsx', xfVar(9), false);
+      await late;
+      got.late = (drawingRegFor('Other190') || {}).transformer.file;
+      want(got.late === 'other-190b.xlsx', 'a late read: ' + got.late);
+    });
+    if (sel) sel.value = selWas; if (custom) custom.value = customWas;
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T550 — a transformer picked from the register: card, prefilled questions, banner, Save & New, photo list
+  async function t550_transformerFromDrawings() {
+    const N = 'T550 build 190: a new Transformer at a facility with a register is picked from it before its primary feed (its building\'s not-yet-surveyed tags offered); the card\'s Matches lines prefill the primary feed (panel DP9, breaker T-9X, 480V lit) and the secondary main (P9, P9 Main, 208V), the name box takes "T-9X" (no prefix); unitAnswers.drawingCheck keeps what was checked; the banner shows the drawing\'s warning until Checked on site, Save & New lists it once and the photo list carries it; Different prefills the panel and breaker typed in their own boxes, Can\'t see nothing; a type changed after the match hides the check (kept on the form, not exported); Skip is asked once a unit; no register, no question';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    await withRegs190(async () => {
+      const seen = {};
+      const T = {
+        'drawing-pick': o => { seen.items = o.items.join(','); return '9X_T-9X'; },
+        'drawing-card': o => { seen.card = [o.tag, o.lines.join('+'), o.warnings.join('/')].join(' | '); return { value: 'use', lines: { pri: { a: 'matches' }, sec: { a: 'matches' } } }; },
+        'xfmr-primary-feed': o => (seen.pri = o.input.value), 'xfmr-primary-feed-breaker': o => (seen.priB = o.input.value), 'xfmr-primary-feed-voltage': o => (seen.priV = drawnVolt190(o)),
+        'xfmr-secondary-main': o => (seen.sec = o.input.value), 'xfmr-secondary-main-breaker': o => (seen.secB = o.input.value), 'xfmr-secondary-main-voltage': o => (seen.secV = drawnVolt190(o)),
+        'xfmr-other-sources': { value: 'ok', checked: ['none'] }, 'xfmr-photos': 'later' };
+      got.asked = await unit190('', 'Transformer', T);
+      want(/^drawing-pick > drawing-card > xfmr-primary-feed > xfmr-primary-feed-breaker > xfmr-primary-feed-voltage > xfmr-secondary-main/.test(got.asked), 'the order: ' + got.asked);
+      got.seen = JSON.stringify(seen);
+      want(seen.items === '9X_T-9X,9X_T-9Y' && seen.card === '9X_T-9X | pri+sec | Secondary feeds the N terminal of ATS ATS-T1.', 'the pick and the card: ' + got.seen);
+      want([seen.pri, seen.priB, seen.priV, seen.sec, seen.secB, seen.secV].join() === 'DP9,T-9X,480V,P9,P9 Main,208V', 'the prefills: ' + got.seen);
+      got.rows = xfmrRows184().join(' / ');
+      want(got.rows === 'Electrical 480V|Breaker|Primary Feed: DP9 bkr T-9X|Meter|primaryFeed / Electrical 208V|Breaker|Secondary Main: P9 bkr P9 Main|Meter|secondaryMain', 'the rows: ' + got.rows);
+      const d = unitAnswers.drawingCheck || {};
+      got.name = document.getElementById('equipName').value;
+      got.check = [d.kind, d.tag, d.name, d.building, d.sheet, d.set, d.file, d.lines && d.lines.pri.a, d.lines && d.lines.sec.drawn, (d.warnings || []).map(w => w.text + '=' + (w.checked || 'open')).join(), d.notes].join(' | ');
+      want(got.name === 'T-9X', 'the name: ' + got.name);
+      want(got.check === 'transformer | 9X_T-9X | T-9X | Bldg 9X | E-901 | 2021 one-line set (test) | test-xfmr-190.xlsx | matches | CB P9 Main, Square D (LA), 400 A | Secondary feeds the N terminal of ATS ATS-T1.=open | Sheet E-901 shows DP9 as DP-9.', 'drawingCheck: ' + got.check);
+      got.banner = bannerText190();
+      want(/From the drawings: T-9X · sheet E-901 · not field-verified · 1 to check/.test(got.banner) && !!document.getElementById('drawingWarnCheck_0'), 'the banner: ' + got.banner);
+      got.notice = collectSaveNotices().filter(x => /drawings/.test(x)).join(' / ');
+      want(got.notice === 'The drawings warn about one thing not yet checked on site: Secondary feeds the N terminal of ATS ATS-T1.', 'Save & New: ' + got.notice);
+      // the photo list carries it; Checked on site there clears it everywhere
+      await withDialogs({}, async () => { window.__askChoiceAuto = undefined; openXfmrPhotoList(); });
+      got.list = ((document.getElementById('xfp_drawings') || {}).textContent || '').replace(/\s+/g, ' ').trim();
+      want(/From the drawings \(T-9X\).*Secondary feeds the N terminal of ATS ATS-T1\..*Checked on site/.test(got.list), 'the photo list: ' + got.list);
+      if (document.getElementById('xfp_warn_0')) document.getElementById('xfp_warn_0').click();
+      got.after = [!!document.getElementById('xfp_drawings'), (unitAnswers.drawingCheck.warnings[0] || {}).checked === localDateStr(new Date()), bannerText190().includes('1 to check'), collectSaveNotices().some(x => /drawings/.test(x))].join();
+      want(got.after === 'false,true,false,false', 'checked on site: ' + got.after);
+      closeXfmrPhotoList();
+      // the type changed after the match: kept on the form, but hidden, not counted and not exported (build 190 review)
+      const typeSel = document.getElementById('equipType');
+      typeSel.value = 'Switchgear'; renderUnitQuestions(true);
+      const snap = snapshotFormEntry();
+      got.otherType = [bannerText190() || 'no banner', drawingTagsMatched(REG190, 'transformer').size, !!(snap && snap.unitAnswers && snap.unitAnswers.drawingCheck), !!unitAnswers.drawingCheck, collectSaveNotices().some(x => /drawings/.test(x))].join(' | ');
+      want(got.otherType === 'no banner | 0 | false | true | false', 'another type: ' + got.otherType);
+      typeSel.value = 'Transformer'; renderUnitQuestions(true);
+      want(bannerText190().includes('From the drawings: T-9X') && drawingTagsMatched(REG190, 'transformer').size === 1, 'back to Transformer: shown again');
+      // Different and Can't see; a name the tech typed stays
+      await resetAppState();
+      const seen2 = {};
+      got.asked2 = await unit190('XF-550b', 'Transformer', Object.assign({}, T, {
+        'drawing-pick': o => { seen2.items = o.items.join(','); return '9X_T-9Y'; },
+        'drawing-card': { value: 'use', lines: { pri: { a: 'different', panel: ' DP-NEW ', bkr: '12' }, sec: { a: 'cantSee' } } },
+        'xfmr-primary-feed': o => (seen2.pri = o.input.value) || 'DP-NEW', 'xfmr-primary-feed-breaker': o => { seen2.priB = o.input.value; return '7'; }, 'xfmr-primary-feed-voltage': o => { seen2.priV = drawnVolt190(o); return '480V'; },
+        'xfmr-secondary-main': o => { seen2.sec = o.input.value; return 'P-NEW'; }, 'xfmr-secondary-main-breaker': o => { seen2.secB = o.input.value; return ''; }, 'xfmr-secondary-main-voltage': '208V' }));
+      got.seen2 = JSON.stringify(seen2);
+      // Different: what was typed, no breaker, the drawn voltage still lit; Can't see: nothing
+      want([seen2.pri, seen2.priB, seen2.priV, seen2.sec, seen2.secB].join('|') === 'DP-NEW|12|480V||', 'Different / Can\'t see: ' + got.seen2);
+      got.name2 = [document.getElementById('equipName').value, unitAnswers.drawingCheck.lines.pri.text, unitAnswers.drawingCheck.lines.sec.a, (unitAnswers.drawingCheck.warnings || []).length, bannerText190()].join(' | ');
+      want(/^XF-550b \| DP-NEW bkr 12 \| cantSee \| 0 \| From the drawings: T-9Y · sheet E-901 · not field-verified Drawings$/.test(got.name2), 'typed name kept, no warnings: ' + got.name2);
+      // Skip: not asked again on this unit, nothing prefilled
+      await resetAppState();
+      const seen3 = {};
+      got.asked3 = await unit190('XF-550c', 'Transformer', Object.assign({}, XFMR_BASE_184, { 'xfmr-primary-feed': o => { seen3.pri = o.input.value; return 'MDP-1'; } }));
+      const before = got.asked3.split(' > ').filter(x => x === 'drawing-pick').length;
+      let again = '';
+      await withDialogs({ choice: (o) => { again += o.id; return 'cancel'; } }, async () => { await maybePickFromDrawings('transformer'); });
+      got.skip = [before, again || 'none', seen3.pri === '' ? 'empty' : seen3.pri, !!unitAnswers.drawingSkipped, bannerText190() || 'no banner'].join(' | ');
+      want(got.skip === '1 | none | empty | true | no banner', 'Skip: ' + got.skip);
+      // a facility without a register: never asked
+      await resetAppState();
+      setHospitalCode('Other190');
+      got.asked4 = await unit190('XF-550d', 'Transformer', XFMR_BASE_184);
+      want(!/drawing/.test(got.asked4) && /^xfmr-primary-feed/.test(got.asked4), 'no register: ' + got.asked4);
+      setHospitalCode(REG190);
+    });
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T551 — an ATS picked from the register: its feeds, the nameplate answers, the suggestions; a late match
+  async function t551_atsFromDrawings() {
+    const N = 'T551 build 190 (wilkins 2026-12-16: transition type and bypass "should stay in the app\'s record, let me record it either in the field or later"; the 5 MTS "Leave them as ATSs"): a new ATS is picked from the register before its feed questions — Matches prefills the emergency panel (EM9), Different what was typed; the card\'s Transition / Bypass go to unitAnswers.atsTransition / atsBypass (Look up later kept), shown and changeable in the unit\'s questions, never on the sheet; an MTS asks no transition; the asset list\'s maker and the drawings\' UPS are suggestions beside ATS make and the Backfeed list, never ticked; a unit matched later from the Equipment ID box (other names find it) fills only blank feed Locations';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    await withRegs190(async () => {
+      const seen = {};
+      got.asked = await unit190('', 'ATS', {
+        'drawing-pick': o => { seen.items = o.items.join(','); return '9X_ATS-T1'; },
+        'drawing-card': o => { seen.card = [o.lines.join('+'), o.manual].join(' | '); return { value: 'use', lines: { emer: { a: 'matches' }, norm: { a: 'different', panel: 'LDP 9 NEW' }, load: { a: 'cantSee' } }, transition: 'Look up later', bypass: 'No' }; },
+        'ats-emergency-feed': o => (seen.e = o.input.value), 'ats-normal-feed': o => (seen.n = o.input.value) }, '208V');
+      want(/drawing-pick > drawing-card > ats-emergency-feed > ats-normal-feed/.test(got.asked), 'the order: ' + got.asked);
+      got.seen = JSON.stringify(seen);
+      want(seen.items === '9X_ATS-T1,9X_MT9' && seen.card === 'emer+norm+load | false' && seen.e === 'EM9' && seen.n === 'LDP 9 NEW', 'pick, card, prefills: ' + got.seen);
+      const feeds = sources.filter((s, k) => atsFeedSide(k)).map(s => s.location).join(' / ');
+      got.unit = [document.getElementById('equipName').value, feeds, unitAnswers.atsTransition, unitAnswers.atsBypass, unitAnswers.atsMake || 'no make', atsBackfeedList(unitAnswers).join() || 'no backfeed'].join(' | ');
+      want(got.unit === 'ATS-T1 | Panel EM9 / Panel LDP 9 NEW | Look up later | No | no make | no backfeed', 'the unit: ' + got.unit);
+      renderUnitQuestions(true);
+      const v = id => (document.getElementById(id) || {}).value;
+      const box = ((document.getElementById('unitQuestions') || {}).textContent || '').replace(/\s+/g, ' ');
+      got.questions = [v('uq_atsTransition'), v('uq_atsBypass'), /the asset list says ASCO — check the data plate/.test(box), !!document.getElementById('uq_backfeed_hint_0'), document.getElementById('uq_backfeed_0').checked].join();
+      want(got.questions === 'Look up later,No,true,true,false', 'the unit questions: ' + got.questions);
+      setUnitAnswer('atsTransition', 'Delayed');
+      got.labels = Object.values(unitSheetCells(formEntryLike())).map(c => c[0]).join(',');
+      want(!/transition|bypass|drawing/i.test(got.labels) && /ATS Make/.test(got.labels), 'never on the sheet: ' + got.labels);
+      want(unitAnswers.atsTransition === 'Delayed', 'changed in the questions');
+      // an MTS: no transition
+      await resetAppState();
+      got.asked2 = await unit190('', 'ATS', { 'drawing-pick': '9X_MT9', 'drawing-card': o => { got.mtsCard = o.manual; return { value: 'use', lines: { emer: { a: 'matches' } }, transition: 'Open', bypass: 'Yes' }; },
+        'ats-emergency-feed': o => (got.mtsE = o.input.value), 'ats-normal-feed': '' }, '208V');
+      got.mts = [got.mtsCard, unitAnswers.atsTransition || 'none', unitAnswers.atsBypass, got.mtsE].join(' | ');
+      want(got.mts === 'true | none | Yes | Temp Gen Hookup', 'the MTS: ' + got.mts);
+      // skipped at first, matched later from the Equipment ID box: blank feeds filled, a typed one kept
+      await resetAppState();
+      await unit190('ATS 9-PH-1', 'ATS', { 'drawing-pick': 'cancel', 'ats-emergency-feed': '', 'ats-normal-feed': 'NDP-TYPED' }, '208V');
+      const name = document.getElementById('equipName');
+      name.focus();
+      drawingIdInput();
+      got.list = ((document.getElementById('drawingMatchList') || {}).textContent || '').replace(/\s+/g, ' ').trim();
+      want(/^On the drawings\s*ATS-T1/.test(got.list) && document.getElementById('drawingMatchList').style.display === '', 'the Equipment ID list: ' + got.list);
+      await withDialogs({ choice: { 'drawing-card': { value: 'use', lines: { emer: { a: 'matches' }, norm: { a: 'matches' } } } } }, async () => { await pickDrawingIdMatch(0); });
+      const feeds2 = sources.filter((s, k) => atsFeedSide(k)).map(s => s.location).join(' / ');
+      got.late = [name.value, feeds2, (unitAnswers.drawingCheck || {}).tag, document.getElementById('drawingMatchList').style.display].join(' | ');
+      want(got.late === 'ATS 9-PH-1 | Panel EM9 / Panel NDP-TYPED | 9X_ATS-T1 | none', 'the late match: ' + got.late);
+      name.blur();
+    });
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T552 — what was checked rides in entries.json only; a copy starts unchecked; the not-yet-surveyed list
+  async function t552_drawingCheckExport() {
+    const N = 'T552 build 190: a matched unit\'s drawingCheck (and an ATS\'s atsTransition / atsBypass) is saved and exported inside entries.json\'s unitAnswers — the Information Sheet\'s cells are as without it; the saved tag leaves the building\'s not-yet-surveyed list; a copy of the unit starts with no drawing check, skip or nameplate answers of the one copied';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    await withRegs190(async () => {
+      await unit190('', 'Transformer', Object.assign({}, XFMR_BASE_184, { 'drawing-pick': '9X_T-9X', 'drawing-card': { value: 'use', lines: { pri: { a: 'matches' }, sec: { a: 'cantSee' } } },
+        'xfmr-primary-feed': typed190, 'xfmr-primary-feed-breaker': typed190, 'xfmr-primary-feed-voltage': drawnVolt190 }));
+      const cellsWith = JSON.stringify(unitSheetCells(formEntryLike()));
+      const A = saveEntry();
+      await unit190('', 'ATS', { 'drawing-pick': '9X_ATS-T1', 'drawing-card': { value: 'use', lines: { emer: { a: 'matches' } }, transition: 'Closed', bypass: 'Look up later' },
+        'ats-emergency-feed': typed190, 'ats-normal-feed': 'LDP9' }, '208V');
+      const B = saveEntry();
+      got.saved = [A && A.equipName, A && A.unitAnswers.drawingCheck && A.unitAnswers.drawingCheck.tag, B && B.unitAnswers.atsTransition, B && B.unitAnswers.atsBypass].join(' | ');
+      want(got.saved === 'T-9X | 9X_T-9X | Closed | Look up later', 'saved: ' + got.saved);
+      // the sheet: the same cells without the check
+      const bare = JSON.parse(JSON.stringify(A)); delete bare.unitAnswers.drawingCheck;
+      want(JSON.stringify(unitSheetCells(bare)) === JSON.stringify(unitSheetCells(A)) && cellsWith === JSON.stringify(unitSheetCells(A)), 'the sheet\'s cells unchanged');
+      const bareB = JSON.parse(JSON.stringify(B)); delete bareB.unitAnswers.drawingCheck; delete bareB.unitAnswers.atsTransition; delete bareB.unitAnswers.atsBypass;
+      want(JSON.stringify(unitSheetCells(bareB)) === JSON.stringify(unitSheetCells(B)), 'the ATS sheet cells unchanged');
+      // not yet surveyed
+      got.left = drawingMatches(REG190, 'transformer', '', 'Building 9X').map(x => x.row.tag).join() + ' / ' + drawingMatches(REG190, 'ats', '', 'Building 9X').map(x => x.row.tag).join();
+      want(got.left === '9X_T-9Y / 9X_MT9', 'not yet surveyed: ' + got.left);
+      // entries.json
+      const { zip, confirms } = await runExport({ confirmResponse: true });
+      if (zip) {
+        const u = await unzipExport(zip.blob);
+        const ja = jsonEntryFor(u.entriesJson, A), jb = jsonEntryFor(u.entriesJson, B);
+        const dc = ja && ja.unitAnswers && ja.unitAnswers.drawingCheck;
+        got.json = [dc && dc.tag, dc && dc.lines.pri.a, dc && dc.lines.sec.a, dc && dc.pre && dc.pre.pri.panel, jb && jb.unitAnswers.atsTransition, jb && jb.unitAnswers.atsBypass, ja && ('drawingCheck' in ja)].join(' | ');
+        want(got.json === '9X_T-9X | matches | cantSee | DP9 | Closed | Look up later | false', 'entries.json: ' + got.json);
+      } else fails.push('no zip: ' + confirms.join(' | '));
+      // a copy starts unchecked
+      for (const [E, what] of [[A, 'transformer'], [B, 'ATS']]) {
+        const idx = savedEquipment.indexOf(savedEquipment.find(e => e.id === E.id));
+        await withDialogs({ confirm: true }, async () => { showDuplicateDialog(idx); await executeDuplicate(idx, false); await settle(16); });
+        closeAllPrompts();
+        const a = unitAnswers;
+        got['copy_' + what] = [!!a.drawingCheck, !!a.drawingSkipped, a.atsTransition || '-', a.atsBypass || '-', bannerText190() || 'no banner'].join(' | ');
+        want(got['copy_' + what] === 'false | false | - | - | no banner', 'a copy of the ' + what + ': ' + got['copy_' + what]);
+        document.querySelectorAll('#drawingPickOverlay,#drawingCardOverlay').forEach(o => o.remove());
+        startNextUnit();
+      }
+    });
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
   const ALL_TESTS = [t1_sameNameDistinctExports, t2_reExportStability, t3_duplicateEntry,
     t4_crossLinkGate, t4b_hashGateHardAbort, t5_legacyKeyNotSilent, t6_keyFormat, t8_retakeThenDiscard,
     t9_removeMiscThenDiscard, t10_reattachOrphans, t11_duplicateSourceThenRetakeCopy,
@@ -21616,7 +21965,8 @@
     t538_transformerPrimaryFeedFirst, t539_transformerPrimaryFeedLater, t540_transformerPhotoList, t541_nameplateFromThePrompts,
     t542_plateReaderOnRealPlates, t543_readTheDataPlate,
     t544_wholeFacilityEveryDate, t545_feederQuestionsFollowTheFacility, t546_breakerStartsOnPanel,
-    t547_xfmrPhotoListMarks, t548_sceneLifeCycle];
+    t547_xfmrPhotoListMarks, t548_sceneLifeCycle,
+    t549_drawingRegisterImport, t550_transformerFromDrawings, t551_atsFromDrawings, t552_drawingCheckExport];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
