@@ -221,6 +221,10 @@
 //   T550      build 190: a transformer picked from the register — the card, prefilled primary feed / secondary main, banner, Save & New, photo list
 //   T551      build 190: an ATS picked from the register — feeds, Transition / Bypass in the app's record, suggestions, a late match
 //   T552      build 190: drawingCheck rides in entries.json's unitAnswers only (the sheet unchanged); not-yet-surveyed; a copy starts unchecked
+//   T553      build 191 (wilkins 2026-12-17): Settings → Drawing registers → What's left, building by building; a row starts its unit already picked
+//   T554      build 191: Save & New offers what the drawings' cross-ref wires to the unit just saved, already picked
+//   T555      build 191: the export ZIP's office list (office/Drawing_Checks_<date>.xlsx) of Different / Can't see / Not checked lines, open warnings, Look up later
+//   T556      build 191 review: a start from the drawings — Settings' facility, a photo saving, a unit only opened, renamed, Not this one; the cross-ref by building
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -11573,18 +11577,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 190 (was build 122\'s): APP_BUILD and the header label say 190, the service worker\'s cache is loto-collector-v7.184, Xcode\'s CURRENT_PROJECT_VERSION is 190 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 191 (was build 122\'s): APP_BUILD and the header label say 191, the service worker\'s cache is loto-collector-v7.185, Xcode\'s CURRENT_PROJECT_VERSION is 191 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 190 && !!label && +label[1] === 190, 'the build');
+    want(APP_BUILD === 191 && !!label && +label[1] === 191, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.184', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.185', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 190;,CURRENT_PROJECT_VERSION = 190;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 191;,CURRENT_PROJECT_VERSION = 191;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -21823,6 +21827,299 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+  // ---- Build 191: what's left, the linked unit next, the office list ----
+  const today191 = () => drawingShortDate(localDateStr(new Date()));
+  const flat191 = t => String(t || '').replace(/\s+/g, ' ').trim();
+  const htmlText191 = h => { const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<br\s*\/?>/g, ' '); return flat191(d.textContent); };
+  // The questions a started unit asks (its template, or an ATS's voltage), answered from `table`
+  async function answerStart191(table, voltage) {
+    const asked = [];
+    const choice = (o) => { asked.push(o.id); const v = table[o.id]; return v === undefined ? 'cancel' : (typeof v === 'function' ? v(o) : v); };
+    await withDialogs({ confirm: true, choice }, async () => {
+      await sleep(0);
+      if (document.getElementById('templatePromptOverlay')) applyTemplatePromptChoice('Standard Electrical');
+      if (document.getElementById('templateConfirmOverlay')) confirmTemplateChange('Standard Electrical');
+      await settle(24);
+      if (voltage && document.getElementById('voltageOverlay')) { applyVoltageChoice(voltage); await settle(24); }
+    });
+    closeAllPrompts();
+    return asked.join(' > ');
+  }
+  const XF191 = Object.assign({}, XFMR_BASE_184, { 'xfmr-primary-feed': typed190, 'xfmr-primary-feed-breaker': typed190, 'xfmr-primary-feed-voltage': drawnVolt190 });
+  // A unit picked from the register, its card answered, saved (Save & New's offers answered Later)
+  async function saved191(type, tag, lines, extra, voltage, room) {
+    await unit190('', type, Object.assign({}, type === 'Transformer' ? XF191 : { 'ats-emergency-feed': typed190, 'ats-normal-feed': typed190 },
+      { 'drawing-pick': tag, 'drawing-card': Object.assign({ value: 'use', lines }, extra || {}) }), voltage);
+    if (room) document.getElementById('equipRoom').value = room;
+    let e = null;
+    await withDialogs({ confirm: true, choice: { 'drawing-next': 'later', 'pumps-next': 'later' } }, async () => { e = saveEntry(); await sleep(0); await sleep(0); });
+    return e;
+  }
+
+  // T553 — Settings: what's left, building by building
+  async function t553_drawingWhatsLeft() {
+    const N = 'T553 build 191 (wilkins 2026-12-16: "fine with your revised approach"; canvas "What\'s left, building by building"): Settings → Drawing registers → What\'s left… (shown only with a register) lists the facility\'s register building by building — Transformers / Transfer switches with what is left of each, building chips with their count left (✓ when none), "Bldg 9X · 2 of 2 surveyed", each row Not yet or Surveyed <date> with its Different / Can\'t see lines and warnings still to check (✓ all matched when every line matched and none is open), counting units saved on this device; a row not yet surveyed starts a Transformer named for the tag (the building list\'s entry for its building, the room only in the same building) and its card comes after the template with that row picked (no pick list), its Matches prefilling the primary feed; a surveyed row opens its unit; nothing starts over a unit in progress';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const sel = document.getElementById('settingsHospital'), custom = document.getElementById('settingsHospitalCustom');
+    const selWas = sel && sel.value, customWas = custom && custom.value, listWas = getBuildingLists()[REG190];
+    const toSettings = () => { if (sel) { if (!sel.querySelector('option[value="__custom__"]')) sel.add(new Option('Custom…', '__custom__')); sel.value = '__custom__'; } if (custom) custom.value = REG190; };
+    try {
+      await withRegs190(async () => { toSettings(); paintDrawingRegisterSettings(); got.noReg = document.getElementById('settingsDrawingsLeft').style.display; }, { empty: true });
+      want(got.noReg === 'none', 'no register, no What\'s left: ' + got.noReg);
+      await withRegs190(async () => {
+        toSettings();
+        paintDrawingRegisterSettings();
+        got.button = document.getElementById('settingsDrawingsLeft').style.display;
+        want(got.button === '', 'What\'s left shows with a register');
+        await saved191('Transformer', '9X_T-9X', { pri: { a: 'different', panel: 'DP-9', bkr: '12' }, sec: { a: 'matches' } });
+        const B = await saved191('Transformer', '9X_T-9Y', { pri: { a: 'matches' }, sec: { a: 'matches' } });
+        const ov = () => document.getElementById('drawingLeftOverlay');
+        const rowsText = () => [...document.querySelectorAll('#drawingLeftList button')].map(b => flat191(b.textContent)).join(' / ');
+        const head = () => flat191((document.getElementById('drawingLeftHead') || {}).textContent);
+        showSettings(); toSettings();   // opened from Settings (a row's tap closes it)
+        openDrawingLeft();
+        got.kinds = [...ov().querySelectorAll('button[data-kind]')].map(b => flat191(b.textContent) + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(' | ');
+        want(got.kinds === 'Transformers · 1 left* | Transfer switches · 2 left', 'the registers: ' + got.kinds);
+        got.bldgs = [...ov().querySelectorAll('button[data-b]')].map(b => flat191(b.textContent) + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(' | ');
+        want(got.bldgs === 'Bldg 8 · 1 | Bldg 9X ✓*', 'the buildings, the form\'s first: ' + got.bldgs);
+        got.head = head();
+        want(got.head === 'Bldg 9X · 2 of 2 surveyed', 'the heading: ' + got.head);
+        const d = today191();
+        got.rows = rowsText();
+        want(got.rows === 'T-9X ⚠ 1 warning Rm 901 · 75 kVA · sheet E-901 Surveyed ' + d + ' · 1 different · 1 to check / T-9Y Roof · 45 kVA · sheet E-901 ✓ Surveyed ' + d + ' · all matched', 'the rows: ' + got.rows);
+        ov().querySelector('button[data-kind="ats"]').click();
+        got.ats = head() + ' : ' + rowsText();
+        want(got.ats === 'Bldg 9X · 0 of 2 surveyed : ATS-T1 ⚠ 2 warnings Rm 900 · 400 A · sheet E-902 Not yet / MT9 manual Exterior · 400 A · sheet E-903 Not yet', 'the switches: ' + got.ats);
+        ov().querySelector('button[data-kind="transformer"]').click();
+        ov().querySelector('button[data-b="Bldg 8"]').click();
+        got.b8 = head() + ' : ' + rowsText();
+        want(got.b8 === 'Bldg 8 · 0 of 1 surveyed : T-8A Rm 801 · 30 kVA · sheet E-801 Not yet', 'Bldg 8: ' + got.b8);
+        // a unit in progress: nothing starts
+        document.getElementById('equipName').value = 'Half done';
+        ov().querySelector('#drawingLeft_0').click();
+        got.busy = [!!ov(), document.getElementById('equipName').value, getEquipType() || '-'].join(' | ');
+        want(got.busy === 'true | Half done | -', 'never over a unit in progress: ' + got.busy);
+        document.getElementById('equipName').value = '';
+        // Start: the building list's entry for Bldg 8, no room (the form was in Bldg 9X)
+        setBuildingListFor(REG190, { items: [{ v: 'Building 8' }, { v: 'Building 9X' }], file: 'b191.xlsx', at: new Date().toISOString() });
+        document.getElementById('equipRoom').value = 'B100';
+        ov().querySelector('#drawingLeft_0').click();
+        got.started = [!!ov(), document.getElementById('settingsOverlay').style.display, document.getElementById('equipName').value, getEquipType(), getBuilding(), document.getElementById('equipRoom').value || '-'].join(' | ');
+        want(got.started === 'false | none | T-8A | Transformer | Building 8 | -', 'started: ' + got.started);
+        const seen = {};
+        got.asked = await answerStart191(Object.assign({}, XF191, { 'drawing-card': o => { seen.card = o.tag + ' | ' + o.lines.join('+'); return { value: 'use', lines: { pri: { a: 'matches' }, sec: { a: 'matches' } } }; } }));
+        want(/^drawing-card > xfmr-primary-feed > xfmr-primary-feed-breaker > xfmr-primary-feed-voltage > /.test(got.asked) && seen.card === '8_T-8A | pri+sec', 'its card, no pick list: ' + got.asked + ' / ' + seen.card);
+        got.matched = [(unitAnswers.drawingCheck || {}).tag, xfmrRows184()[0], document.getElementById('equipName').value].join(' | ');
+        want(got.matched === '8_T-8A | Electrical 480V|Breaker|Primary Feed: MSB bkr T-8A|Meter|primaryFeed | T-8A', 'matched and prefilled: ' + got.matched);
+        // no building list: the building is left for the tech to pick
+        startNextUnit({ building: 'Building 9X', room: 'B100' });
+        setBuildingListFor(REG190, null);
+        openDrawingLeft();
+        ov().querySelector('button[data-b="Bldg 8"]').click();
+        ov().querySelector('#drawingLeft_0').click();
+        got.noList = [getBuilding() || '-', document.getElementById('equipRoom').value || '-', document.getElementById('equipName').value].join(' | ');
+        want(got.noList === '- | - | T-8A', 'no building list: ' + got.noList);
+        closeAllPrompts();
+        // a surveyed row opens its unit
+        startNextUnit({ building: 'Building 9X', room: 'B100' });
+        openDrawingLeft();
+        ov().querySelector('#drawingLeft_1').click();
+        got.opened = [!!ov(), sameEntryId(currentEntryId, B.id), document.getElementById('equipName').value].join(' | ');
+        want(got.opened === 'false | true | T-9Y', 'a surveyed row opens it: ' + got.opened);
+      });
+    } finally {
+      document.querySelectorAll('#drawingLeftOverlay').forEach(o => o.remove());
+      closeSettings();
+      setBuildingListFor(REG190, listWas || null);
+      if (sel) sel.value = selWas; if (custom) custom.value = customWas;
+      paintDrawingRegisterSettings();
+    }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T554 — Save & New: what the drawings wire to the unit, next
+  async function t554_drawingLinkedNext() {
+    const N = 'T554 build 191 (canvas "The two registers point at each other"): Save & New on a unit matched to the drawings offers what the cross-ref wires to it — "Next, wired to T-9X?" listing ATS-T1 (its side and relation), Start ATS-T1 and Something else; Start opens an ATS named ATS-T1 in the same building and room, and after its voltage its card comes with that switch picked (no pick list), its checked panels prefilling the feed questions; saved, the switch asks nothing (its transformer is surveyed, shown with its status); Something else starts nothing; a unit with no link, or not matched, asks nothing';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    await withRegs190(async () => {
+      await unit190('', 'Transformer', Object.assign({}, XF191, { 'drawing-pick': '9X_T-9X', 'drawing-card': { value: 'use', lines: { pri: { a: 'matches' }, sec: { a: 'matches' } } } }));
+      document.getElementById('equipRoom').value = 'Rm 901';
+      let asked = null;
+      await withDialogs({ confirm: true, choice: o => { if (o.id === 'drawing-next') { asked = o; return 'later'; } return 'cancel'; } }, async () => { saveEntry(); await sleep(0); await sleep(0); await sleep(0); });
+      got.asked = asked ? [htmlText191(asked.title), asked.choices.map(c => c.label).join(' | '), htmlText191(asked.html)].join(' :: ') : 'not asked';
+      want(got.asked === 'Next, wired to T-9X? :: Start ATS-T1 | Something else :: From the drawings’ links between the two registers. Start opens a unit with its tag already matched. • ATS-T1 · transfer switch · Rm 900 normal side: Secondary feeds the N terminal', 'the question: ' + got.asked);
+      got.later = [document.getElementById('equipName').value || '-', getEquipType() || '-', getBuilding(), document.getElementById('equipRoom').value].join(' | ');
+      want(got.later === '- | - | Building 9X | Rm 901', 'Something else starts nothing: ' + got.later);
+      // Start, from the saved transformer
+      const xf = savedEquipment.find(e => e.equipName === 'T-9X');
+      await withDialogs({ confirm: true, choice: o => o.id === 'drawing-next' ? 'next0' : 'cancel' }, async () => { await offerDrawingNext(xf); await sleep(0); });
+      got.started = [document.getElementById('equipName').value, getEquipType(), getBuilding(), document.getElementById('equipRoom').value, !!document.getElementById('voltageOverlay')].join(' | ');
+      want(got.started === 'ATS-T1 | ATS | Building 9X | Rm 901 | true', 'the switch started: ' + got.started);
+      const seen = {};
+      got.atsAsked = await answerStart191({ 'drawing-card': o => { seen.card = o.tag; return { value: 'use', lines: { emer: { a: 'matches' }, norm: { a: 'matches' } }, transition: 'Open', bypass: 'No' }; },
+        'ats-emergency-feed': o => (seen.e = o.input.value), 'ats-normal-feed': o => (seen.n = o.input.value) }, '208V');
+      got.atsSeen = JSON.stringify(seen);
+      want(got.atsAsked === 'drawing-card > ats-emergency-feed > ats-normal-feed' && seen.card === '9X_ATS-T1' && seen.e === 'EM9' && seen.n === 'LDP9', 'its card, no pick list, the feeds prefilled: ' + got.atsAsked + ' ' + got.atsSeen);
+      got.ats = [(unitAnswers.drawingCheck || {}).tag, unitAnswers.atsTransition, unitAnswers.atsBypass].join(' | ');
+      want(got.ats === '9X_ATS-T1 | Open | No', 'the switch matched: ' + got.ats);
+      // saved: its transformer is surveyed, so nothing is asked
+      asked = null;
+      await withDialogs({ confirm: true, choice: o => { if (o.id === 'drawing-next') asked = o; return 'later'; } }, async () => { saveEntry(); await sleep(0); await sleep(0); });
+      got.back = asked ? 'asked' : 'not asked';
+      want(got.back === 'not asked', 'its transformer already surveyed: ' + got.back);
+      const ats = savedEquipment.find(e => e.equipName === 'ATS-T1');
+      got.links = drawingLinkedUnits(ats).map(l => drawingShortTag(l.row) + '=' + (l.done ? drawingSurveyedText(l.done).text : 'left')).join();
+      want(got.links === 'T-9X=Surveyed ' + today191() + ' · all matched · 1 to check', 'the link\'s status: ' + got.links);
+      // no link, or not matched: nothing asked
+      const y = await saved191('Transformer', '9X_T-9Y', { pri: { a: 'matches' }, sec: { a: 'matches' } });
+      asked = null;
+      await withDialogs({ confirm: true, choice: o => { if (o.id === 'drawing-next') asked = o; return 'later'; } }, async () => { await offerDrawingNext(y); await offerDrawingNext({ equipType: 'Transformer', unitAnswers: {} }); });
+      got.none = asked ? 'asked' : 'not asked';
+      want(got.none === 'not asked', 'no link: ' + got.none);
+    });
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T555 — the export's office list
+  async function t555_drawingOfficeList() {
+    const N = 'T555 build 191 (canvas noteRegWeb: "a list of every Different and Can\'t see, to put to the VA\'s subject matter expert (PWS 5.a) and to make a corrected, dated copy of the register. The original is never overwritten"): the export ZIP carries office/Drawing_Checks_<date>_<facility>.xlsx — sheet "Drawing checks", a filter on its header row — one row per line marked Different (with what the label says), Can\'t see or left unanswered (Not checked — and no ✓ on What\'s left), per drawing warning not checked on site, and per ATS Transition / Bypass left to Look up later; never a matched line, a checked warning or a unit with nothing open; the manifest names it; loto-web\'s files (info_sheets/, entries.json) are as before; with nothing on the list the ZIP has no such file';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    await withRegs190(async () => {
+      const A = await saved191('Transformer', '9X_T-9X', { pri: { a: 'different', panel: 'DP-9', bkr: '12' }, sec: { a: 'cantSee' } });
+      const B = await saved191('ATS', '9X_ATS-T1', { emer: { a: 'matches' }, norm: { a: 'matches' }, load: { a: 'different', text: 'EML-2' } }, { transition: 'Look up later', bypass: 'Look up later' }, '208V');
+      const bs = savedEquipment.find(e => e.id === B.id);
+      bs.unitAnswers.drawingCheck.warnings[0].checked = '2026-12-17';   // one of its warnings checked on site
+      saveAll();
+      await saved191('Transformer', '9X_T-9Y', { pri: { a: 'matches' }, sec: { a: 'matches' } });
+      await saved191('Transformer', '8_T-8A', { pri: { a: 'matches' } });   // its secondary left unanswered on the card
+      got.blank = drawingSurveyedText(drawingSurveyed(REG190, 'transformer').get('Bldg 8|8_T-8A')).text;
+      want(got.blank === 'Surveyed ' + today191() + ' · 1 not checked', 'a line left unanswered is no ✓: ' + got.blank);
+      const { zip, confirms } = await runExport({ confirmResponse: true, choice: { 'drawing-next': 'later' } });
+      if (!zip) { fails.push('no zip: ' + confirms.join(' | ')); }
+      else {
+        const u = await unzipExport(zip.blob);
+        const name = Object.keys(u.files).find(p => /^office\/Drawing_Checks_\d{6}_Test190\.xlsx$/.test(p));
+        got.file = [name || 'none', u.manifest && u.manifest.files.drawingChecks === name].join(' | ');
+        want(!!name && u.manifest.files.drawingChecks === name, 'the file and the manifest: ' + got.file);
+        got.loto = Object.keys(u.files).filter(p => !p.startsWith('photos/') && !p.startsWith('diagrams/')).map(p => p.replace(/\d{6}/g, 'D')).sort().join(', ');
+        want(got.loto === 'entries.json, info_sheets/Information_Sheet_D_Test190.xlsx, info_sheets/LOTO_FieldData_D.csv, manifest.json, office/Drawing_Checks_D_Test190.xlsx', 'the ZIP\'s files: ' + got.loto);
+        if (name) {
+          const wb = new ExcelJS.Workbook(); await wb.xlsx.load(u.files[name]);
+          const ws = wb.getWorksheet('Drawing checks');
+          const rows = [];
+          if (ws) ws.eachRow({ includeEmpty: false }, r => { const v = []; for (let c = 1; c <= 15; c++) { const x = r.getCell(c).value; v.push(x == null ? '' : String(x)); } rows.push(v); });
+          got.head = rows[0] ? rows[0].join(' | ') : 'no sheet';
+          want(got.head === 'Facility | Building | Room | Equipment ID | LOTO ID | Kind | Drawing tag | Sheet | Drawing set | Checked on | Item | The drawings say | In the field | What the label says | Register file', 'the header: ' + got.head);
+          got.filter = !!(ws && ws.autoFilter);
+          want(got.filter, 'a filter on the header row');
+          // a check a hand-edited backup broke (warnings not a list) never stops the list
+          got.broken = drawingOfficeRows([{ equipType: 'Transformer', equipName: 'X', unitAnswers: { drawingCheck: { kind: 'transformer', tag: 'T', lines: 'x', warnings: 'x' } } }]).length + '|' + drawingCheckIssues({ lines: 5, warnings: {} }).open;
+          want(got.broken === '0|0', 'malformed checks: ' + got.broken);
+          got.first = rows[1] ? rows[1].join(' | ') : '';
+          want(got.first === 'Test190 | Building 9X | B100 | T-9X |  | transformer | 9X_T-9X | E-901 | 2021 one-line set (test) | ' + localDateStr(new Date()) + ' | Primary shutoff | CB T-9X, Square D (FD), 150 A — Fed from PNL DP9, Rm 900, 480V 300A | Different | DP-9 bkr 12 | test-xfmr-190.xlsx', 'a full row: ' + got.first);
+          got.rows = rows.slice(1).map(r => [r[3], r[10], r[11], r[12], r[13]].join(' ~ ')).join(' / ');
+          want(got.rows === 'T-9X ~ Primary shutoff ~ CB T-9X, Square D (FD), 150 A — Fed from PNL DP9, Rm 900, 480V 300A ~ Different ~ DP-9 bkr 12'
+            + ' / T-9X ~ Secondary shutoff ~ CB P9 Main, Square D (LA), 400 A — Feeds PNL P9, Rm 901, 208V 400A ~ Can’t see ~ '
+            + ' / T-9X ~ Drawing warning ~ Secondary feeds the N terminal of ATS ATS-T1. ~ Not checked on site ~ '
+            + ' / ATS-T1 ~ Load side ~ PNL EML, Rm 905, 208V — Main: CB EML Main, 400 A ~ Different ~ EML-2'
+            + ' / ATS-T1 ~ Drawing warning ~ On the load side: UPS: CB UPS Main on PNL EML ~ Not checked on site ~ '
+            + ' / ATS-T1 ~ Transition type ~  ~ Look up later ~ '
+            + ' / ATS-T1 ~ Bypass-isolation ~  ~ Look up later ~ '
+            + ' / T-8A ~ Secondary shutoff ~ CB P8 Main — Feeds PNL P8 ~ Not checked ~ ', 'the rows: ' + got.rows);
+        }
+      }
+      // nothing on the list: no file
+      const keep = savedEquipment.filter(e => e && e.equipName === 'T-9Y');
+      savedEquipment.length = 0; keep.forEach(e => savedEquipment.push(e)); saveAll();
+      const again = await runExport({ confirmResponse: true, choice: { 'drawing-next': 'later' } });
+      if (again.zip) {
+        const u2 = await unzipExport(again.zip.blob);
+        got.none = [Object.keys(u2.files).some(p => /Drawing_Checks_/.test(p)), JSON.stringify(u2.manifest.files.drawingChecks)].join(' | ');
+        want(got.none === 'false | ""', 'nothing on the list: ' + got.none);
+      } else fails.push('no second zip');
+    });
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T556 — the review's start paths
+  async function t556_drawingStartGuards() {
+    const N = 'T556 build 191 review: a start from the drawings is refused while Settings shows a facility it hasn\'t saved (a tap closes Settings, which would lose it) and while a photo is still saving; a saved unit only opened (from What\'s left) closes as Save & New closes it, and the start goes on in the row\'s building; a started unit renamed before its template is another unit (the pick list, not that row\'s card); "Not this one" on a started card opens the pick list, the name cleared; a link is found by its tag, by building too only where a tag is drawn in two buildings';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const sel = document.getElementById('settingsHospital'), custom = document.getElementById('settingsHospitalCustom');
+    const selWas = sel && sel.value, customWas = custom && custom.value;
+    try {
+      await withRegs190(async () => {
+        // Settings shows the register's facility; the iPad is set to another
+        setHospitalCode('Other191');
+        showSettings();
+        if (sel) { if (!sel.querySelector('option[value="__custom__"]')) sel.add(new Option('Custom…', '__custom__')); sel.value = '__custom__'; }
+        if (custom) custom.value = REG190;
+        openDrawingLeft();
+        const ov = document.getElementById('drawingLeftOverlay');
+        if (ov && ov.querySelector('#drawingLeft_0')) ov.querySelector('#drawingLeft_0').click();
+        got.facility = [!!document.getElementById('drawingLeftOverlay'), document.getElementById('settingsOverlay').style.display !== 'none', getEquipType() || '-'].join(' | ');
+        want(got.facility === 'true | true | -', 'Settings\' facility not saved: refused, Settings kept: ' + got.facility);
+        document.querySelectorAll('#drawingLeftOverlay').forEach(o => o.remove());
+        closeSettings();
+        setHospitalCode(REG190);
+        // a photo still saving
+        _photoWrites.set('t556', { kind: 'test', at: Date.now() });
+        try { got.busy = [startDrawingUnit(REG190, 'transformer', '9X_T-9Y', 'Bldg 9X'), getEquipType() || '-'].join(' | '); }
+        finally { _photoWrites.delete('t556'); }
+        want(got.busy === 'false | -', 'a photo still saving: ' + got.busy);
+        // a saved unit only opened: closed as Save & New closes it, the start goes on
+        const A = await saved191('Transformer', '9X_T-9X', { pri: { a: 'matches' }, sec: { a: 'matches' } });
+        editSaved(savedEquipment.findIndex(e => e.id === A.id));
+        await settle(16);
+        const n0 = savedEquipment.length, saved0 = JSON.stringify(savedEquipment.find(e => e.id === A.id));
+        got.unchanged = formIsUnchangedEdit(formEditTarget());
+        const ok = startDrawingUnit(REG190, 'transformer', '9X_T-9Y', 'Bldg 9X');
+        got.fromOpened = [got.unchanged, ok, document.getElementById('equipName').value, getEquipType(), getBuilding(), savedEquipment.length === n0,
+          !sameEntryId(currentEntryId, A.id), JSON.stringify(savedEquipment.find(e => e.id === A.id)) === saved0].join(' | ');
+        want(got.fromOpened === 'true | true | T-9Y | Transformer | Building 9X | true | true | true', 'from a unit only opened: ' + got.fromOpened);
+        // renamed before its template: the pick list, not T-9Y's card
+        const nm = document.getElementById('equipName');
+        nm.value = 'XFMR-Z'; nm.dispatchEvent(new Event('input', { bubbles: true }));
+        got.renamed = await answerStart191({ 'drawing-pick': 'skip' });
+        want(/^drawing-pick\b/.test(got.renamed) && !/drawing-card/.test(got.renamed) && !unitAnswers.drawingCheck && nm.value === 'XFMR-Z', 'renamed: ' + got.renamed);
+        // "Not this one" on a started card: the pick list, the tag's name cleared
+        startNextUnit({ building: 'Building 9X', room: 'B100' });
+        startDrawingUnit(REG190, 'transformer', '9X_T-9Y', 'Bldg 9X');
+        const seen = {};
+        got.notThis = await answerStart191({ 'drawing-card': o => { seen.card = o.tag; return 'not'; },
+          'drawing-pick': o => { seen.name = document.getElementById('equipName').value; seen.items = o.items.join(','); return 'skip'; } });
+        got.notSeen = JSON.stringify(seen);
+        want(/^drawing-card > drawing-pick\b/.test(got.notThis) && seen.card === '9X_T-9Y' && seen.name === '' && seen.items === '9X_T-9Y', 'Not this one: ' + got.notThis + ' ' + got.notSeen);
+        closeAllPrompts();
+        // the cross-ref: by tag; by building only where a tag is drawn in two
+        const c = 'Twice191';
+        _drawingRegs = Object.assign({}, _drawingRegs, { [c]: {
+          transformer: { rows: [{ b: 'Bldg 1', tag: 'T-1' }, { b: 'Bldg 2', tag: 'T-1' }, { b: 'Bldg 5', tag: 'T-9' }] },
+          ats: { rows: [{ b: 'Bldg 1', tag: 'A-1' }, { b: 'Bldg 2', tag: 'A-2' }] },
+          xref: { rows: [{ b: 'Bldg 1', ats: 'A-1', xfmr: 'T-1', side: 'Normal', relation: 'On the load side' },
+            { b: 'Bldg 2', ats: 'A-2', xfmr: 'T-1', side: 'Normal', relation: 'On the load side' },
+            { b: 'Bldg ME', ats: 'A-1', xfmr: 'T-9', side: 'Emergency', relation: 'Feeds the emergency source board' }] } } });
+        const ats = (kind, tag, b) => drawingXrefOf(c, kind, tag, b).map(x => kind === 'transformer' ? x.ats : x.xfmr).join(',');
+        got.xref = [ats('transformer', 'T-1', 'Bldg 1'), ats('transformer', 'T-1', 'Bldg 2'), ats('transformer', 'T-9', 'Bldg 5'), ats('ats', 'A-1', 'Bldg 1')].join(' | ');
+        want(got.xref === 'A-1 | A-2 | A-1 | T-1,T-9', 'the cross-ref: ' + got.xref);
+      });
+    } finally {
+      document.querySelectorAll('#drawingLeftOverlay').forEach(o => o.remove());
+      closeSettings();
+      if (sel) sel.value = selWas; if (custom) custom.value = customWas;
+      paintDrawingRegisterSettings();
+    }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
   const ALL_TESTS = [t1_sameNameDistinctExports, t2_reExportStability, t3_duplicateEntry,
     t4_crossLinkGate, t4b_hashGateHardAbort, t5_legacyKeyNotSilent, t6_keyFormat, t8_retakeThenDiscard,
     t9_removeMiscThenDiscard, t10_reattachOrphans, t11_duplicateSourceThenRetakeCopy,
@@ -22038,7 +22335,8 @@
     t542_plateReaderOnRealPlates, t543_readTheDataPlate,
     t544_wholeFacilityEveryDate, t545_feederQuestionsFollowTheFacility, t546_breakerStartsOnPanel,
     t547_xfmrPhotoListMarks, t548_sceneLifeCycle,
-    t549_drawingRegisterImport, t550_transformerFromDrawings, t551_atsFromDrawings, t552_drawingCheckExport];
+    t549_drawingRegisterImport, t550_transformerFromDrawings, t551_atsFromDrawings, t552_drawingCheckExport,
+    t553_drawingWhatsLeft, t554_drawingLinkedNext, t555_drawingOfficeList, t556_drawingStartGuards];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
