@@ -1,6 +1,6 @@
 # LOTO Field Collector — Architecture Reference
 
-**Date:** 2026-12-16 (rev 298 — **1.4 (188) expired in App Store Connect** (wilkins: "188 has been expired"), so no iPad can install the build that closes at launch on iOS 27; TestFlight's current build is 1.4 (189). §2 and §6 "Build 189" → "The release". Prior: rev 297 — **1.4 (189) opens on wilkins' iPad** (wilkins: "It opens"), on iOS 27, where 1.4 (188) closed at launch: the UIScene fix confirmed on the device. §2 and §6 "Build 189". Prior: rev 296 — **build 189 on TestFlight as 1.4 (189)** (wilkins: "Uploaded to TestFlight"): archive `App 12-16-26, 1.28 PM.xcarchive` created 21:28:26Z, "Uploaded to Apple" 21:31:12Z, no errors and no warnings, `uploadedBuildNumber` 189 (the number matches); its page, Finger Lakes copy and `sw.js` byte-identical to `5f7381a`; its `Info.plist` carries the scene manifest (`App.SceneDelegate`, Main; no `UIMainStoryboardFile`); built with Xcode 27.3 / the iOS 27.3 SDK. Not yet confirmed on wilkins' iPad; expiring 1.4 (188) is wilkins'. §2, §6 "Build 189" → "The release", §8 "Versioning". Prior: rev 295 — **build 189 released; the TestFlight archive is wilkins' next step** (wilkins: "Release 189"): `ios-testflight-scaffold` pushed `00658bd..5f7381a` 21:27:27Z; **web = b189 live** (`ac86920`, `main` `66d83b3..ac86920` 21:28:04Z; Azure and GitHub Pages byte-identical by 21:29:56Z); bundle synced and checked identical (b189, scene manifest in); Xcode 27.3 opened on `loto-scene-189` after the 188 project was closed in it. §2, §6 "Build 189" → "The release", §8 "Versioning". Prior: rev 294 — **build 189: the app adopts the UIScene life cycle** (wilkins: "The app (188) now crashes when opening on my ipad"; "Build it as 189"): 1.4 (188), the first Xcode 27.3 archive, closed at launch on iOS 27 ("Application failed to launch: UIScene life cycle is required for apps built with this SDK"). `Info.plist` gets a scene manifest and `AppDelegate.swift` a `SceneDelegate` that passes opened URLs and activities to Capacitor; T548; suite 557 / 557 web, native-mock and inside the app on the iOS 27.3 and iOS 26.5 Simulators; committed `f7a2109` on `scene-189`, **not released**. §2, §6 "Build 189", §8, §11. Prior: rev 293 — **build 188 on TestFlight as 1.4 (188), the first upload from Xcode 27.3** (wilkins: "Uploaded to TestFlight"): archive `App 12-16-26, 12.09 PM.xcarchive` created 20:09:44Z, "Uploaded to Apple" 20:11:18Z, no errors and **no warnings** (iOS 27.3 SDK, Xcode 27.3 build 27C47 — warning 90725 is gone), `uploadedBuildNumber` 188; its page, Finger Lakes copy and `sw.js` byte-identical to `60a9510`. Before the archive, Xcode 27.3's license was accepted and an unsigned Release build for a generic iOS device succeeded. §2, §8 "Versioning" and §6 "Build 188" → "The release". Prior: rev 292 — **build 188 released on the web; TestFlight waits for Xcode 27** (wilkins: "Release 188"): `ios-testflight-scaffold` pushed `dc0acc7..60a9510` 18:43:24Z, bundle synced and checked identical; **web = b188 live** (`66d83b3`, `main` `3b36729..66d83b3` 18:44:37Z, both deploy jobs green, Azure and GitHub Pages byte-identical by 18:46:26Z). Xcode 26.6 does not launch on macOS 27.3 (LaunchServices -10664; `npm run open` handed the project to VS Code); wilkins is installing Xcode 27.3 from the App Store. §2 and §6 "Build 188" → "The release" (rev 292's note also named §8, which it did not edit). Prior: rev 291 — **build 188: the transformer's "Photograph each breaker" list asks for each breaker's mark** (wilkins: "it doesnt ask to mark the arrows in the photos after, i have to do that manually"): the marker opens over the list after each feed photo, and the list shows "Taken, marked" or a Mark button. Built in worktree `loto-xfmr-mark-188`, committed `b778ab3`; **not pushed, not released**. §2 build 188 line, §6 "Build 188" and "Build 184", §11. Prior: rev 290 — **doc edits written 2026-11-03 but never committed, added** (found in the main clone while bringing it level with GitHub; wilkins: "Add them"): §5.4c's build 81 rule (the Gauge / Drain / None line keys off the energy source, `isWaterFamilySource`, not the device) and its `v7.0 · b<build>` header marker; new §5.4d (light theme default, manual Dark theme toggle, build 82) and §5.4e (equipment-name auto-fill survives WebView restores, build 80), both checked against the build 187 code; build 108's "The release" in the history file; README's Styling line. Prior: rev 289 — **older history moved to [`ARCHITECTURE_history_2026.md`](ARCHITECTURE_history_2026.md)** (wilkins: "Move the older change log entries to somewhere else"): the revision log before rev 288, the channel table's builds before 186, and §6's sections for builds 92–175, verbatim; §6 keeps a one-line index of the moved builds. Nothing else rewritten, except §2's stale "wilkins' iPad is on **156**" (now 187). Prior: rev 288 — **build 187 on TestFlight as 1.4 (187)**: archived 02:54:09Z (2026-12-16), uploaded 03:01:54Z, `uploadedBuildNumber` 187, installed on wilkins' iPad. §2 and §6 "Build 187" → "The release". Earlier revisions: the history file.)
+**Date:** 2026-12-16 (rev 299 — **build 190: drawing registers** (wilkins: "Start build 190"): Settings imports a facility's transformer and transfer switch shutoff registers (read from the one-line drawings, not field-verified); a new Transformer or ATS is picked from it, a check card (Matches / Different / Can't see) prefills build 184's primary feed / secondary main and build 153's ATS feeds, the drawing's warnings stay in a banner until Checked on site; `unitAnswers.drawingCheck` and an ATS's Transition / Bypass ride in entries.json only (the sheet unchanged, no loto-web change). T549–T552; suite 561 / 561 web and native-mock; committed `43ba69b` on `registers-190`, **not pushed, not released**. §2, §5, §6 storage + "Build 190", §7, §11. Prior: rev 298 — **1.4 (188) expired in App Store Connect** (wilkins: "188 has been expired"), so no iPad can install the build that closes at launch on iOS 27; TestFlight's current build is 1.4 (189). §2 and §6 "Build 189" → "The release". Prior: rev 297 — **1.4 (189) opens on wilkins' iPad** (wilkins: "It opens"), on iOS 27, where 1.4 (188) closed at launch: the UIScene fix confirmed on the device. §2 and §6 "Build 189". Prior: rev 296 — **build 189 on TestFlight as 1.4 (189)** (wilkins: "Uploaded to TestFlight"): archive `App 12-16-26, 1.28 PM.xcarchive` created 21:28:26Z, "Uploaded to Apple" 21:31:12Z, no errors and no warnings, `uploadedBuildNumber` 189 (the number matches); its page, Finger Lakes copy and `sw.js` byte-identical to `5f7381a`; its `Info.plist` carries the scene manifest (`App.SceneDelegate`, Main; no `UIMainStoryboardFile`); built with Xcode 27.3 / the iOS 27.3 SDK. Not yet confirmed on wilkins' iPad; expiring 1.4 (188) is wilkins'. §2, §6 "Build 189" → "The release", §8 "Versioning". Prior: rev 295 — **build 189 released; the TestFlight archive is wilkins' next step** (wilkins: "Release 189"): `ios-testflight-scaffold` pushed `00658bd..5f7381a` 21:27:27Z; **web = b189 live** (`ac86920`, `main` `66d83b3..ac86920` 21:28:04Z; Azure and GitHub Pages byte-identical by 21:29:56Z); bundle synced and checked identical (b189, scene manifest in); Xcode 27.3 opened on `loto-scene-189` after the 188 project was closed in it. §2, §6 "Build 189" → "The release", §8 "Versioning". Prior: rev 294 — **build 189: the app adopts the UIScene life cycle** (wilkins: "The app (188) now crashes when opening on my ipad"; "Build it as 189"): 1.4 (188), the first Xcode 27.3 archive, closed at launch on iOS 27 ("Application failed to launch: UIScene life cycle is required for apps built with this SDK"). `Info.plist` gets a scene manifest and `AppDelegate.swift` a `SceneDelegate` that passes opened URLs and activities to Capacitor; T548; suite 557 / 557 web, native-mock and inside the app on the iOS 27.3 and iOS 26.5 Simulators; committed `f7a2109` on `scene-189`, **not released**. §2, §6 "Build 189", §8, §11. Prior: rev 293 — **build 188 on TestFlight as 1.4 (188), the first upload from Xcode 27.3** (wilkins: "Uploaded to TestFlight"): archive `App 12-16-26, 12.09 PM.xcarchive` created 20:09:44Z, "Uploaded to Apple" 20:11:18Z, no errors and **no warnings** (iOS 27.3 SDK, Xcode 27.3 build 27C47 — warning 90725 is gone), `uploadedBuildNumber` 188; its page, Finger Lakes copy and `sw.js` byte-identical to `60a9510`. Before the archive, Xcode 27.3's license was accepted and an unsigned Release build for a generic iOS device succeeded. §2, §8 "Versioning" and §6 "Build 188" → "The release". Prior: rev 292 — **build 188 released on the web; TestFlight waits for Xcode 27** (wilkins: "Release 188"): `ios-testflight-scaffold` pushed `dc0acc7..60a9510` 18:43:24Z, bundle synced and checked identical; **web = b188 live** (`66d83b3`, `main` `3b36729..66d83b3` 18:44:37Z, both deploy jobs green, Azure and GitHub Pages byte-identical by 18:46:26Z). Xcode 26.6 does not launch on macOS 27.3 (LaunchServices -10664; `npm run open` handed the project to VS Code); wilkins is installing Xcode 27.3 from the App Store. §2 and §6 "Build 188" → "The release" (rev 292's note also named §8, which it did not edit). Prior: rev 291 — **build 188: the transformer's "Photograph each breaker" list asks for each breaker's mark** (wilkins: "it doesnt ask to mark the arrows in the photos after, i have to do that manually"): the marker opens over the list after each feed photo, and the list shows "Taken, marked" or a Mark button. Built in worktree `loto-xfmr-mark-188`, committed `b778ab3`; **not pushed, not released**. §2 build 188 line, §6 "Build 188" and "Build 184", §11. Prior: rev 290 — **doc edits written 2026-11-03 but never committed, added** (found in the main clone while bringing it level with GitHub; wilkins: "Add them"): §5.4c's build 81 rule (the Gauge / Drain / None line keys off the energy source, `isWaterFamilySource`, not the device) and its `v7.0 · b<build>` header marker; new §5.4d (light theme default, manual Dark theme toggle, build 82) and §5.4e (equipment-name auto-fill survives WebView restores, build 80), both checked against the build 187 code; build 108's "The release" in the history file; README's Styling line. Prior: rev 289 — **older history moved to [`ARCHITECTURE_history_2026.md`](ARCHITECTURE_history_2026.md)** (wilkins: "Move the older change log entries to somewhere else"): the revision log before rev 288, the channel table's builds before 186, and §6's sections for builds 92–175, verbatim; §6 keeps a one-line index of the moved builds. Nothing else rewritten, except §2's stale "wilkins' iPad is on **156**" (now 187). Prior: rev 288 — **build 187 on TestFlight as 1.4 (187)**: archived 02:54:09Z (2026-12-16), uploaded 03:01:54Z, `uploadedBuildNumber` 187, installed on wilkins' iPad. §2 and §6 "Build 187" → "The release". Earlier revisions: the history file.)
 
 **Repo:** [github.com/whittw1/loto-info-sheet](https://github.com/whittw1/loto-info-sheet)
 **Prior standalone doc:** `LOTO_Integration_Architecture.md` in `~/Desktop/Claude Apps/LOTO Information Sheet App/` (April 2026, pre-iOS work — kept for reference, superseded by this file).
@@ -215,6 +215,8 @@ Location as a role since 2026-12-15 04:02:04Z (its own change; §6 "Build 184").
 **Build 188** (the transformer's "Photograph each breaker" list asks for each breaker's mark) — built 2026-12-16 in worktree `loto-xfmr-mark-188` on branch `xfmr-mark-188` from rev 290's `dc0acc7`, committed `b778ab3`; app-only, no loto-web change. **Released 2026-12-16** (wilkins: "Release 188"): pushed `dc0acc7..60a9510`; **web = b188 live** (`66d83b3`, 18:46:26Z); **on TestFlight as 1.4 (188)** (20:11:18Z, no warnings — the first upload from Xcode 27.3 and the iOS 27.3 SDK; Xcode 26.6 does not run on macOS 27.3) (§6 "Build 188" → "The release"). **It closes at launch on iOS 27** (no scene life cycle): build 189.
 
 **Build 189** (the UIScene life cycle: iOS 27 stops at launch an app built with the iOS 27 SDK that lacks it, as 1.4 (188) did on wilkins' iPad) — built 2026-12-16 in worktree `loto-scene-189` on branch `scene-189` from rev 293's `00658bd`, committed `f7a2109`; native-only (`Info.plist`, `AppDelegate.swift`) besides the bump, no loto-web change. Suite 557 / 557 web, native-mock and inside the app on the iOS 27.3 and iOS 26.5 Simulators. **Released 2026-12-16** (wilkins: "Release 189"): pushed `00658bd..5f7381a` 21:27:27Z; **web = b189 live** (`ac86920`, `main` `66d83b3..ac86920` 21:28:04Z; Azure and GitHub Pages byte-identical by 21:29:56Z); **on TestFlight as 1.4 (189)** (21:31:12Z, no warnings), and it opens on wilkins' iPad (wilkins: "It opens") (§6 "Build 189" → "The release").
+
+**Build 190** (drawing registers: a facility's transformer and transfer switch shutoff registers from the one-lines — pick, check card, prefilled feed questions, warnings banner) — built 2026-12-16 in worktree `loto-registers-190` on branch `registers-190` from rev 298's `cc0bf6c`, committed `43ba69b`; app-only, no loto-web change. Suite 561 / 561 web and native-mock. **Not pushed, not released** (§6 "Build 190").
 
 **Build 152** (Energy Recovery Water In/Out / In / Out replaces Glycol ER Water) — committed 2026-11-04 on branch
 `energy-recovery-152` (worktree `loto-erw-152`, `8627525` + review fixes `1fab1cb`) on top of rev 166 (`c733b1f`);
@@ -498,6 +500,10 @@ interface UnitAnswers {
   // Build 184 (§6 "Build 184"): xfmrPrimaryVAuto, xfmrSecondaryVAuto — the voltage the app put into Primary V /
   // Secondary V from the primary feed / secondary main prompts, kept while the box still holds it (typing over it, or
   // a data plate value filled over it, ends it). A source's role may now also be primaryFeed (Location "Primary Feed: …").
+  // Build 190 (§6 "Build 190"): drawingCheck — what was checked against the facility's drawing register ({ kind, tag,
+  // building, sheet, set, file, at, lines, warnings: [{ text, checked }], pre, … }); drawingSkipped (the pick skipped,
+  // a date); ATS atsTransition ("Open" | "Closed" | "Delayed" | "Look up later") and atsBypass ("Yes" | "No" | "Look up
+  // later"). entries.json only — never the sheet.
   refrigerant?: string;          // DATA.refrigerants, or "Other" + refrigerantOther
   refrigerantOther?: string;
   refrigerantPsi?: string;       // high-side design pressure from the data plate
@@ -1394,7 +1400,7 @@ Two object stores:
 | Store | Key | Value | Used for |
 |---|---|---|---|
 | `photos` | `dbKey` (string) | `{ data: ArrayBuffer, type: string, size: number }` | Full-res photo bytes |
-| `metadata` | key string | any JSON | `saved_equipment` (the main list) + `saved_equipment_at` (build 89 stamp) + `deleted_ids` / `restored_ids` (the delete / re-save records, build 96) — all four written in one transaction, see "The list write" below; `current_wip` / `current_wip_alt` (the two unit-in-progress slots, each copy with its own `at` — see "The unit in progress"); `photo_hash_index`; `photo_migration_report`; since build 101 `backup_sent` / `backup_days` (the SharePoint backup's records — §6 "Build 101") |
+| `metadata` | key string | any JSON | `saved_equipment` (the main list) + `saved_equipment_at` (build 89 stamp) + `deleted_ids` / `restored_ids` (the delete / re-save records, build 96) — all four written in one transaction, see "The list write" below; `current_wip` / `current_wip_alt` (the two unit-in-progress slots, each copy with its own `at` — see "The unit in progress"); `photo_hash_index`; `photo_migration_report`; since build 101 `backup_sent` / `backup_days` (the SharePoint backup's records — §6 "Build 101"); since build 190 `drawing_registers` / `drawing_registers_earlier` (each facility's drawing registers and the sets they replaced, written in one claimed transaction — §6 "Build 190") |
 
 **Connection handling (build 89).** WKWebView can drop an IndexedDB connection
 (backgrounding, memory pressure). The handle used to be cached forever: every
@@ -1598,6 +1604,142 @@ IndexedDB records are read on their own, and an unreadable re-save record is
 rebuilt from the stored list: every unit in a list was alive for its writer, so a
 unit in it whose delete is no later than the list's stamp had been re-saved by then
 (`restoresFromList`, T155). A delete after the stamp still wins.
+
+---
+
+### Build 190 — drawing registers: transformers and transfer switches from the one-lines (2026-12-16)
+
+**Asked.** wilkins 2026-12-16 shared `Palo_Alto_Transformer_Shutoff_Register_121626.xlsx` ("I had claude go through the
+electrical drawings for Palo Alto to verify transformer shutoffs and any specific information (backfeeds, etc)"), then a
+matching `Palo_Alto_ATS_Shutoff_Register_121626.xlsx`; both were mocked up on the canvas (pages `xreg` and `xats`) and
+reviewed. Decisions that day: drop the building prefix ("DP3", not "4_DP3"); the not-yet-surveyed list in the Equipment ID
+box ("I am fine with your revised approach"); one register per facility ("If I get 1 lines, I want this for other sites
+as well, namely the other 2 palo alto sites"); an ATS's transition type and bypass "should stay in the app's record, let
+me record it either in the field or later after researching the model"; the five MTS "Leave them as ATSs"; both
+registers in one build ("Might as well do both, no?"); then "Start build 190". Memory: `loto-transformer-register.md`.
+Built in worktree `loto-registers-190` on branch `registers-190` from rev 298's `cc0bf6c`, committed `43ba69b`;
+app-only, no loto-web change. **Not pushed, not released.**
+
+**The registers.** Read from the 2021 one-line set (Bldg 710 from the 2015 design set, not as-built); **not
+field-verified**. Transformer register (Rev 1): 221 transformers, one row each on "All transformers" (Building, tag as
+drawn, sheet, drawing set, location, kVA, primary / secondary V, Primary shutoff, Fed from, Secondary shutoff, Secondary
+lands on, Special considerations, Drawing conflicts, Field-verify items, asset match). ATS register: 75 switches (70 ATS,
+5 MTS) on "All transfer switches" (tag, Other names for this switch, type, rating, transition, bypass, normal /
+emergency source panel and breaker, load side, other sources or stored energy, special considerations, maker from the
+asset list) and 92 links on "Transformer cross-ref" (title row, headers on row 2). Cells use one style: a kind, the tag
+as drawn, then details ("PNL 4_4EMDP, Rm C140, 208V", "CB 4_4ATS-3, Square D (LA), 300 A").
+
+**Settings → Drawing registers** (under the facility's buildings): **Import register…** reads an .xlsx for the facility
+Settings shows (`readWorkbookSheets`, ExcelJS). `drawingTableOf` finds each table by its header names in a sheet's first
+10 rows — the cross-ref (both tags + "Side of the switch"), the switches (Building + tag + a source panel column), the
+transformers (Building + tag + Primary shutoff); a Read me tab and the per-building tabs (no Building column) are passed
+over, column order doesn't matter. The kind found on the most rows wins (`drawingRegisterFromSheets`). One file may hold
+one kind or all three: a kind it lacks stays as it was. The preview lists the counts and the drawing sets. Stored in the
+photo database's `metadata` store (`drawing_registers`: `{ code: { transformer, ats, xref: { rows, file, sheet, at } } }`),
+not localStorage: the two are about 260 KB. Each iPad imports it. **Write-once:** an import, **Remove** and a put-back
+(**Earlier…**) keep the set they replace in `drawing_registers_earlier` (`{ code: [set + until] }`, newest first, five a
+facility, one copy of the same register — `drawingSetSig`), and every write reads, merges and writes both keys in one
+transaction under the tab's claim (`drawingRegsTx` → `claimedMetadataTx`), never from this tab's memory: a memory copy
+that never loaded, a slow launch's late read (`_drawingRegsWrites`) or a second tab can't drop another facility's set
+(review fix). Read at launch once the photo database opens (`loadDrawingRegisters`), and again from Settings if that read
+failed. Clear all data clears them with the rest of the store.
+
+**Matching** (`drawingMatches`): letters and digits only, any case, against the tag as drawn, the tag without its
+building prefix (`drawingShortTag` — stripped only when it is that row's building's: "Bldg 4" → `4_`, "Fisher House (FH)"
+→ `FH_`; "ATS-A", "50DS-50" keep theirs), the "Other names" (quoted names: "ATS 9-PH-1", a field label) and the asset
+list's name; the unit's building first. Palo Alto's units say "Building 100", the registers "Bldg 100": both key to "100"
+(`drawingBldgKeys`). An empty query lists the building's rows no saved unit (or the open one) was matched to — **"Not yet
+surveyed"** (`drawingTagsMatched`, by building + tag, counting only units still of that kind).
+
+**On a unit.** A new **Transformer** at a facility with a register is asked **"Which transformer is this?"**
+(`pickFromDrawings`, `drawingPickOverlay`) before build 184's primary feed (`askPrimaryFeedForTemplate` →
+`maybePickFromDrawings`); an **ATS** (type, or the ATS - Generic template) before build 153's feed questions
+(`askAtsFeeds`). Skip / Not on the drawings records `drawingSkipped` and is not asked again on that unit; a facility
+without a register is never asked. The **Equipment ID box** lists matches (or Not yet surveyed) while it is typed in and
+no dialog is up (`drawingIdInput`); a pick there runs the same card. Both lists mark a row another unit was already
+matched to ("✓ already surveyed: T-3EM") and say how many more there are past what they show (the picker 30, the box 6:
+"+ 10 more — type the tag to find them"). The **check card** (`drawingCardDialog`): the tag
+(no prefix), building, location, size, sheet and drawing set, "not field-verified"; per line **Matches / Different / Can't
+see** — a transformer's Primary shutoff (fed from …) and Secondary shutoff (feeds …), a switch's Emergency source
+(generator side), Normal source (utility side) and Load side. **Different** asks the label's panel and breaker in their
+own boxes (a switch's feeds: the panel; review fix — one box had gone into the panel question). An automatic switch adds
+**Transition** (Open / Closed / Delayed / Look up later) and **Bypass-isolation** (Yes / No / Look up later); an MTS
+(`drawingIsManual`) only the bypass. The drawing's warnings (Special considerations, and on a switch its load side's other
+sources — `drawingWarningsOf`) and its notes; **Linked on the drawings** — the cross-ref tab's links (`drawingLinksOf`:
+"Transfer switch 4ATS-2: this transformer feeds the emergency source board", "Transformer ET-2A: fed directly from the
+load terminals"; 86 of Palo Alto's transformers and 37 switches have one); **To verify on site** — the row's Field-verify
+items (`drawingVerifyOf`). **Use the checked lines** stores the check; Not this one / Ask me later store nothing. A tap
+beside the card closes it only while nothing is answered, and an answer keeps the card's scroll (`drawingCardScroll`).
+The card's text drops the row's own building prefix — its short name, or a prefix most of that building's tags carry
+(`drawingBldgPrefixes`: Therapy Pool's POOL_) — and keeps another building's (`drawingShowText`; "ME_Bldg 5" stays).
+
+**What fills.** Only checked lines, through the questions (never rows directly; `drawingPrefillFor`):
+- Transformer: Matches → the primary feed's panel = the Fed-from panel and breaker = the CB's tag; a DISC or fused (FU)
+  primary is the switch itself (the panel box, "The drawings show a disconnect switch"); the secondary main = the panel it
+  lands on and the CB; the drawn voltage is the lit chip ("The drawings say 480V"). Different → what was typed ("As you
+  typed it on the drawings card"); only a breaker typed (the panel as drawn, its breaker labelled otherwise) keeps the
+  drawing's panel with that breaker ("The panel from the drawings (checked); the breaker as you typed it"). Can't see →
+  nothing. Panel kinds read: PNL, PANEL, SWBD, SWGR, MCC, DISC, BD, DISTR,
+  BUS, TAP, SW, EP, MTS, ATS, IPC; prose ("None drawn", "200 A, 3-pole breaker, position 3 of …"), XF, GEN, MTR and
+  "MAIN … SWITCHGEAR" fill nothing. On the real registers: primary and secondary on 218 of 221 transformers; a switch's
+  emergency panel on 62 of 75, normal on 65.
+- ATS: the emergency and normal panels into the two feed questions (Location "Panel …").
+- The name box takes the tag without its prefix where it still holds the type, a template, nothing, or part of the
+  row's name typed to find it ("3em" → T-3EM, on a first match only); a name of the row's own as typed (a label's
+  "ATS 9-PH-1") stays.
+- A unit matched later (the Equipment ID box, the banner) rewrites no row: a transformer's "+ Add the primary feed" /
+  secondary main questions start from it; an ATS's feed rows take the panel only where their Location is still blank
+  (`fillFromDrawingsWhereMissing`).
+- An ATS's **ATS make** shows "the asset list says ASCO — check the data plate" and the Backfeed list "— on the drawings"
+  beside UPS / portable generator / tie breaker / PV (`drawingMakerChoice`, `drawingBackfeedHints`): suggestions, never
+  ticked. **Transition** and **Bypass-isolation** are ATS unit questions (`atsTransition`, `atsBypass`), changeable
+  there, never on the sheet, never asked at Save & New. The card opens with the unit's own answers and writes back what
+  it shows (cleared there, cleared on the unit); a manual switch (`drawingCheck.manual`) asks no Transition in its
+  questions either, unless one was given.
+
+**The banner** (`drawingBanner`, above the form; `paintDrawingBanner` from `renderUnitQuestions`): "From the drawings:
+T-3EM · sheet E-007 · not field-verified · 1 to check", each open warning with **Checked on site** (records the date), a
+checked one in green; **Drawings** reopens the card (or, with the register gone from the device, what was checked).
+**Save & New** lists open warnings as a notice (`collectSaveNotices`). The transformer's **Photograph each breaker** list
+carries them at its top with the same button (`xfmrPhotoListWarnings`).
+
+**What is kept.** `unitAnswers.drawingCheck` — `{ v: 1, kind, tag, name, building, sheet, set, file, at, lines: { key:
+{ label, drawn, sub, a: matches|different|cantSee, panel?, bkr?, text? } }, warnings: [{ text, checked }], notes?, pre,
+links?, verify?, makerHint?, backfeedHints?, manual? }` — plus `atsTransition` / `atsBypass`, `drawingSkipped`. They ride in entries.json's
+`unitAnswers` only (§7); **the Information Sheet's cells are unchanged** and loto-web needs nothing. A check whose kind no
+longer matches the unit's type (changed after the match) is hidden, not counted, and dropped at save and from the open
+unit's export (`drawingCheckOfForm`, `dropStaleDrawingCheck`); a copy of a unit (`executeDuplicate`) starts without the
+check, the skip and the nameplate answers. `answersAsSaved` now deep-copies objects (an export's snapshot never shares the
+form's).
+
+**Review.** An independent review of the diff found five issues, all fixed before the commit: the register writes
+(merged from memory — could drop another facility's set or the Earlier sets), Different's one box, a check surviving a
+type change, rows looked up by tag alone (now building + tag), and small ones ("12,470" read as 470 V; "Bldg 4 (Main
+Hospital)" as the prefix "Main Hospital"; the shared answers object; the ATS questions' session check).
+A second, in-depth review (xhigh, wilkins: "Run another in depth /code-review") found 13, all fixed: the cross-ref tab
+and the Field-verify column were read but never shown (78 of the 92 links are in no transformer's Special
+considerations); Different with only a breaker typed filled nothing; a pick from the Equipment ID box kept the typed
+fragment as the name; the card jumped to its top on every answer and a tap beside it lost every answer; a search offered
+an already-matched tag unmarked; the picker said nothing past 30; an MTS still asked Transition in its questions; the
+card couldn't clear Transition / Bypass; Therapy Pool's POOL_ prefix stayed; a launch read overtaken by a failed write
+left the registers unread; and the block's comment said three earlier sets (five are kept).
+
+**Tests.** T549 (import by headers, a real .xlsx, matching, the cell style, write-once with five Earlier, merge on write,
+the late read), T550 (transformer: pick, card, prefills, banner, Save & New, photo list, Different / Can't see, type
+change, Skip, no register), T551 (ATS: feeds, Transition / Bypass, suggestions, MTS, the late match from the Equipment ID
+box), T552 (entries.json only, sheet cells unchanged, not-yet-surveyed, copies); the second review's fixes are checked in
+the same four (another building prefix, the picker past 30, a read again; the links and Field-verify items on the card
+and kept, a breaker-only Different, a typed fragment, the card's scroll and a tap beside it; a cleared Transition, the
+MTS's questions; already-surveyed marks). T268 → build 190 / v7.184;
+`app-lists.json` regenerated (build 190). Suite **561 / 561 web and 561 / 561 native-mock** (`APP_BASE=http://localhost:8809
+node tests/fuzz/run_suite.mjs`, 2026-12-16; again after the second review's fixes, commit 7ba0c66). Checked in the browser preview with both real registers imported for Palo
+Alto: the transformer flow on T-3EM (primary feed "DP3 bkr T3-EM" 480V, secondary main "XF T-3EM Sec Disc" 208V, the
+banner and photo-list warning) and the ATS flow on ATS-3 ("Panel 4EMDP"; a Different panel; Transition / Bypass in the
+questions). Not run inside the Simulator; not tried on the iPad.
+
+**Left for build 191.** Settings' full building-by-building what's-left list; an office list of Different / Can't see
+lines; offering the linked next unit (a transformer's ATS) on Save & New. The two other Palo Alto divisions get their own
+registers when their one-lines are read (same workbook layout).
 
 ---
 
@@ -3003,6 +3145,11 @@ question, such as an Electrical or exhaust row. Top-level `arcFlashNone` also on
 **Build 130.** On a Damper Actuator row `sources[].poweredBy`: `{ source, slot }` (the linked row's `sourceId` and its
 number in the block) / `"unit"` / `"cant_tell"` / `null` (not answered); no key on other rows.
 
+**Build 190.** Inside `unitAnswers` only: `drawingCheck` (a unit checked against the facility's drawing register — its
+tag as drawn, building, sheet and drawing set, each line's answer `matches` / `different` (with the panel / breaker typed)
+/ `cantSee`, the drawing's warnings with the date each was checked on site), `drawingSkipped`, and an ATS's
+`atsTransition` / `atsBypass`. No top-level key and no sheet cell changes; loto-web needs nothing (§6 "Build 190").
+
 **Build 169.** On a Large Steam Boiler unit, top-level `purgeSeconds` (the sheet's U3 text: whole seconds, or blank), and
 `sources[].magnitude` on its lines as on the sheet's column 24 (§6 "Build 169").
 
@@ -3894,6 +4041,7 @@ Approximate line numbers (they drift as edits accumulate) — every row refreshe
 | **Build 125:** `takeNewSourceDefaults` (the old source's own defaults; returns the valve it replaced) · `flagPhotoRetake` (`retakeFor`) / `settleSourceChange` · `noteClause(notes)` / `collectSaveNotices` (the photo to retake) / export PASS 1 `map.retakeHs` → PASS 1C misc | 3188 · 3224 / 3234 · 3241 / 12064 / 13867 |
 | **Build 124:** `getTempSuffixFor` (loto-web's release media first) / `takeNewSourceDefaults` (returns a swap) · `deviceSwapNote` / `clearMarksOf` / `settleCustomSource(src, photoMap, slot)` · `settlePendingCustomSources(list, photoMap)` / `handleEnergySourceChange` (ends a custom session) / `saveAndNew` (redraws after a save-time commit) | 1428 / 3180 · 3210 / 9603 / 7963 / 8589 / 12149 |
 | **Build 123:** `typedOf` · `hookTyped` (the test hook's typed text) · `askChoice` (`needsCheck`) / `drainTakingSource` · `settleSourceEnergy` (the drain rule, every path) · `takeNewSourceDefaults` · `waterSpecificCode` (the code and Device rule: the picker, the custom box, a link) · `settleCustomSource` · `settlePendingCustomSources` (`_customFrom`) · `noteClause` · `undoDrainCode` · `nonValveDevice` · `releaseHeldNote` · `sourceTakesDrainLocation` · `updateDrainWhere` / `changeLaterAutoNotes` / `holdsArcFlashPhoto` · `arcFlashAskedFor(type, template)` / `askXfmrOtherSources` (OK waits for a tick) / `showDuplicateDialog` · `executeDuplicate` (skips `equip_arcflash`) | 2147 / 3137 · 3146 · 3174 · 7941 / 4242 / 3954 / 4215 / 12890 |
+| **Build 190:** `DRAWING_COLS` · `drawingTableOf` / `readWorkbookSheets` · `drawingRegisterFromSheets` / `loadDrawingRegisters` · `drawingRegsTx` (→ `claimedMetadataTx`) · `storeDrawingRegisters` · `importDrawingRegisterSheets` · `putBackEarlierDrawingRegister` · `paintDrawingRegisterSettings` / `drawingShowText` · `drawingDevice` · `drawingMatches` · `drawingTagsMatched` / `drawingCardLines` · `drawingWarningsOf` · `drawingPrefillFor` · `drawingCheckOfForm` · `dropStaleDrawingCheck` / `pickFromDrawings` · `drawingCardDialog` · `checkUnitAgainstDrawings` · `fillFromDrawingsWhereMissing` · `maybePickFromDrawings` · `drawingIdInput` / `paintDrawingBanner` · `xfmrPhotoListWarnings` · `checkDrawingWarning` · `reopenDrawingCard` / hooks: `askXfmrFeed` (`prefill`) · `askPrimaryFeedForTemplate` · `askAtsFeeds` · `collectSaveNotices` · `answersAsSaved` / T549–T552 | 12665 · 12683 / 12715 · 12734 / 12611 · 12626 · 13256 · 13269 · 13309 · 13237 / 12767 · 12781 · 12799 · 12821 / 12834 · 12853 · 12878 · 12911 · 12920 / 12935 · 12986 · 13062 · 13120 · 13134 · 13148 / 13169 · 13188 · 13197 · 13211 / 6008 · 6171 · 7529 · 19620 · 7326 / 21483 |
 | **Build 189:** `ios/App/App/Info.plist` `UIApplicationSceneManifest` / `AppDelegate.swift` `SceneDelegate` (`scene(_:willConnectTo:options:)` keeps a launch URL or activity · `sceneDidBecomeActive` hands it over · `scene(_:openURLContexts:)` · `scene(_:continue:)` · `openURLs` → `ApplicationDelegateProxy`) | Info.plist 29 / AppDelegate.swift 71 · 77 · 82 · 91 · 95 · 99 |
 | **Build 188:** `anyDialogOpen(exceptId)` · `promptValveMarkAfterPhoto` (the photo list left out) / `xfmrPhotoItems` (`markable`, `marked`) · `paintXfmrPhotoList` (Mark, "not marked") · `xfmrPhotoMark` | 15991 · 16000 / 6220 · 6271 · 6330 |
 | **Build 187:** `breakerStartsOnPanel` (from `handleDeviceTypeChange`, after the Device is set; focuses `src_locid_<n>`) | 14467 · 14435 |
