@@ -6011,7 +6011,8 @@ async function askXfmrFeed(opts) {
   const kind = opts.kind || '';
   const closed = (typed) => { showToast('Not added: ' + opts.title + ' (' + typed + ') — the question was closed', true); return null; };
   const pre = opts.prefill || null;   // build 190: the drawings' checked line
-  const fromDrawings = !pre ? '' : pre.typed ? html`<br><span style="color:#0f5e51;font-weight:600;">As you typed it on the drawings card.</span>`
+  const fromDrawings = !pre ? '' : pre.mixed ? html`<br><span style="color:#0f5e51;font-weight:600;">The panel from the drawings (checked); the breaker as you typed it on the drawings card.</span>`
+    : pre.typed ? html`<br><span style="color:#0f5e51;font-weight:600;">As you typed it on the drawings card.</span>`
     : html`<br><span style="color:#0f5e51;font-weight:600;">From the drawings (checked):</span> change it if the label says otherwise.`;
   const panelAnswer = await askChoice({ id: opts.id, defaultValue: 'skip', kind, title: opts.title, html: html`${opts.html}${fromDrawings}`,
     input: { type: 'text', placeholder: opts.placeholder, valid: filled, value: pre ? pre.panel : '' },
@@ -7017,7 +7018,8 @@ function buildUnitQuestionsHtml(k, template, auto) {
     // build 190 (wilkins 2026-12-16): transition type and bypass stay in the app's
     // record (entries.json), answered at the switch or later from the model — not
     // on the sheet, and never asked at Save & New
-    parts.push(group('Transition', pick('atsTransition', ATS_TRANSITIONS), 'open / closed / delayed, from the nameplate or the model'));
+    // a manual switch (an MTS on the drawings) has none to ask (build 190 second review)
+    if (!(dc && dc.manual) || a.atsTransition) parts.push(group('Transition', pick('atsTransition', ATS_TRANSITIONS), 'open / closed / delayed, from the nameplate or the model'));
     parts.push(group('Bypass-isolation', pick('atsBypass', ATS_BYPASS)));
     const got = atsBackfeedList(a);
     parts.push(group('Backfeed sources on the load side', html`${DATA.atsBackfeed.map((c, n) => html`<label
@@ -12587,7 +12589,7 @@ async function putBackEarlierBuildingList() {
 // matter). Kept on THIS device in the photo database's metadata store (the two
 // registers are about 260 KB — too big for localStorage, which the open unit
 // falls back to); each iPad imports once. Write-once (wilkins' rule): an import,
-// Remove and a put-back keep the set they replace under Earlier (3 a facility).
+// Remove and a put-back keep the set they replace under Earlier (5 a facility).
 // On a Transformer or ATS unit: the tech picks the unit from the register (before
 // the primary feed / feed questions, or from the Equipment ID box), checks each
 // line on a card (Matches / Different / Can't see), and only Matches (or the
@@ -12611,15 +12613,17 @@ const drawingRegsObj = x => (x && typeof x === 'object' && !Array.isArray(x)) ? 
 function loadDrawingRegisters() {
   if (_drawingRegsLoading) return _drawingRegsLoading;
   const gen = _drawingRegsWrites;
+  let again = false;
   _drawingRegsLoading = getMetadataMany([DRAWING_REG_KEY, DRAWING_REG_EARLIER_KEY]).then(v => {
-    if (gen === _drawingRegsWrites) {   // a write since this read began already set the newer copy
+    if (gen === _drawingRegsWrites) {
       _drawingRegs = drawingRegsObj(v[DRAWING_REG_KEY]);
       _drawingRegsEarlier = drawingRegsObj(v[DRAWING_REG_EARLIER_KEY]);
-    }
-    _drawingRegsLoaded = true;
+      _drawingRegsLoaded = true;
+    } else if (!_drawingRegsLoaded) again = true;   // a write began during this read and set nothing (yet): read again (build 190 second review)
+    // (otherwise that write already set the newer copy)
     paintDrawingRegisterSettings();
     paintDrawingBanner();
-  }).catch(e => console.warn('drawing registers not read', e)).then(() => { _drawingRegsLoading = null; });
+  }).catch(e => console.warn('drawing registers not read', e)).then(() => { _drawingRegsLoading = null; if (again) return loadDrawingRegisters(); });
   return _drawingRegsLoading;
 }
 // change(regs, earlier) edits the STORED values in place; false = nothing to write
@@ -12634,12 +12638,12 @@ function drawingRegsTx(change) {
     st.put(earlier, DRAWING_REG_EARLIER_KEY);
     out = { regs, earlier };
   }).then(r => {
+    if (r.ok && out) { _drawingRegs = out.regs; _drawingRegsEarlier = out.earlier; _drawingRegsLoaded = true; }
+    paintDrawingRegisterSettings();   // which reads the registers again if nothing has (build 190 second review)
     if (!r.ok) throw new Error('another tab of the app holds this device’s data');
-    if (out) { _drawingRegs = out.regs; _drawingRegsEarlier = out.earlier; _drawingRegsLoaded = true; }
-    paintDrawingRegisterSettings();
     if (refused) throw new Error(refused);
     return true;
-  });
+  }, e => { paintDrawingRegisterSettings(); throw e; });
 }
 // A set's content (its rows), to keep one copy of the same register (build 143's rule for lists)
 function drawingSetSig(x) { return JSON.stringify(['transformer', 'ats', 'xref'].map(k => (x && x[k] && x[k].rows) || null)); }
@@ -12757,17 +12761,39 @@ function drawingBldgKeys(b) {
   const keys = [one(bare(b)), one(drawingShortBldg(b)), one(bare(b).trim().split(/\s+/)[0])];
   return keys.filter((k, i) => k && keys.indexOf(k) === i);
 }
+// A building's tag prefixes: its short name ("Bldg 4" → "4"), and a prefix most of
+// its rows' tags carry in the registers on this device ("Therapy Pool" → "POOL",
+// build 190 second review). Kept until the registers in memory change.
+let _drawingPrefixes = null;
+function drawingBldgPrefixes(bldg) {
+  if (!_drawingPrefixes || _drawingPrefixes.regs !== _drawingRegs) {
+    const count = {}, byB = {};
+    Object.keys(_drawingRegs).forEach(code => ['transformer', 'ats'].forEach(kind => drawingRowsFor(code, kind).forEach(r => {
+      const b = drawingCellText(r.b), m = String(r.tag || '').match(/^([A-Za-z0-9]{1,8})_/);
+      const c = count[b] || (count[b] = { n: 0, by: {} });
+      c.n++;
+      if (m) { const p = m[1].toUpperCase(); c.by[p] = (c.by[p] || 0) + 1; }
+    })));
+    Object.keys(count).forEach(b => { const c = count[b]; byB[b] = Object.keys(c.by).filter(p => c.by[p] * 2 > c.n); });
+    _drawingPrefixes = { regs: _drawingRegs, byB };
+  }
+  const own = drawingShortBldg(bldg).toUpperCase(), out = own ? [own] : [];
+  (_drawingPrefixes.byB[drawingCellText(bldg)] || []).forEach(p => { if (!out.includes(p)) out.push(p); });
+  return out;
+}
 function drawingStripPrefix(name, bldg) {
-  const t = drawingCellText(name), pre = drawingShortBldg(bldg);
-  return (pre && t.length > pre.length + 1 && t.toUpperCase().startsWith(pre.toUpperCase() + '_')) ? t.slice(pre.length + 1).trim() : t;
+  const t = drawingCellText(name), up = t.toUpperCase();
+  for (const pre of drawingBldgPrefixes(bldg)) if (t.length > pre.length + 1 && up.startsWith(pre + '_')) return t.slice(pre.length + 1).trim();
+  return t;
 }
 function drawingShortTag(row) { return drawingStripPrefix(row.tag, row.b); }
 // The card's text without the row's own building prefix ("CB 4_T3-EM" → "CB T3-EM");
 // another building's ("ME_Bldg 5") stays: it says where that device is
 function drawingShowText(t, bldg) {
-  const s = drawingCellText(t), pre = drawingShortBldg(bldg);
-  if (!s || !pre) return s;
-  return s.replace(new RegExp('(^|[\\s(\\[“"/,;:])' + pre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '_(?=\\S)', 'g'), '$1');
+  const s = drawingCellText(t), pres = drawingBldgPrefixes(bldg);
+  if (!s || !pres.length) return s;
+  const alt = pres.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return s.replace(new RegExp('(^|[\\s(\\[“"/,;:])(?:' + alt + ')_(?=\\S)', 'gi'), '$1');
 }
 // The registers' one cell style (2026-12-16): a kind, the tag as drawn, then
 // details — "PNL 4_4EMDP, Rm C140, 208V" → { kind: 'PNL', name: '4EMDP' };
@@ -12805,24 +12831,28 @@ function drawingMatches(code, kind, query, bldg, limit) {
     const done = drawingTagsMatched(code, kind);
     return rows.filter(row => inBldg(row) && !done.has((row.b || '') + '|' + row.tag)).slice(0, limit || 8).map(row => ({ row, score: 0 }));
   }
-  const out = [];
+  const out = [], done = drawingTagsMatched(code, kind);
   rows.forEach(row => {
-    const names = [row.tag, drawingShortTag(row)].concat(row.other || []).map(drawingNorm).filter(Boolean);
+    const names = drawingRowNames(row);
     let score = 0;
     names.forEach(n => { score = Math.max(score, n === q ? 3 : n.startsWith(q) ? 2 : (q.length >= 2 && n.includes(q)) ? 1 : 0); });
     if (!score && q.length >= 3 && drawingNorm(row.asset).includes(q)) score = 0.5;
-    if (score) out.push({ row, score: score + (inBldg(row) ? 10 : 0) });
+    // a row a unit was already matched to says so (build 190 second review: one transformer, two units)
+    if (score) out.push({ row, score: score + (inBldg(row) ? 10 : 0), done: done.get((row.b || '') + '|' + row.tag) || '' });
   });
   out.sort((a, b) => b.score - a.score || String(a.row.tag).localeCompare(String(b.row.tag)));
   return out.slice(0, limit || 8);
 }
-// The tags saved units (and the open one) were matched to, at this facility
-// keyed by building + tag: a tag drawn in two buildings is two units
+// A row's names, letters and digits only: its tag as drawn, without the prefix, its other names
+function drawingRowNames(row) { return [row.tag, drawingShortTag(row)].concat(row.other || []).map(drawingNorm).filter(Boolean); }
+// The tags saved units (and the open one) were matched to, at this facility —
+// keyed by building + tag (a tag drawn in two buildings is two units), each with
+// that unit's name. The saved copy of the unit open on the form counts as the form.
 function drawingTagsMatched(code, kind) {
-  const got = new Set();
-  const take = (fac, a, k) => { const d = a && a.drawingCheck; if (d && d.kind === kind && k === kind && fac === code && d.tag) got.add((d.building || '') + '|' + d.tag); };
-  savedEquipment.forEach(e => take(entryHospitalCode(e), e && e.unitAnswers, drawingKindOfEntry(e)));
-  take(formFacilityCode(), unitAnswers, drawingKindOfForm());
+  const got = new Map();
+  const take = (fac, a, k, name) => { const d = a && a.drawingCheck; if (d && d.kind === kind && k === kind && fac === code && d.tag) got.set((d.building || '') + '|' + d.tag, String(name || '').trim() || d.name || d.tag); };
+  savedEquipment.forEach(e => { if (e && !sameEntryId(e.id, currentEntryId)) take(entryHospitalCode(e), e.unitAnswers, drawingKindOfEntry(e), e.equipName); });
+  take(formFacilityCode(), unitAnswers, drawingKindOfForm(), 'this unit');
   return got;
 }
 function drawingRowByTag(code, kind, tag, bldg) {
@@ -12857,6 +12887,29 @@ function drawingWarningsOf(kind, row) {
   if (kind === 'ats' && row.loadOther && !/^not read\b/i.test(row.loadOther)) add(DRAWING_NONE_RE.test(row.loadOther) ? '' : 'On the load side: ' + row.loadOther);
   return out;
 }
+// The cross-ref tab's links for a row (build 190 second review: 78 of Palo Alto's
+// 92 links are named in no transformer's Special considerations) — "Transfer
+// switch 4ATS-2: this transformer feeds the emergency source board" on a
+// transformer, "Transformer ET-2A: fed directly from the load terminals" on a switch
+function drawingLinksOf(code, kind, row) {
+  const out = [];
+  drawingRowsFor(code, 'xref').forEach(x => {
+    if ((kind === 'transformer' ? x.xfmr : x.ats) !== row.tag) return;
+    const other = drawingShowText(kind === 'transformer' ? x.ats : x.xfmr, row.b);
+    const side = drawingCellText(x.side), rel = drawingCellText(x.relation);
+    const sideTxt = side && !rel.toLowerCase().includes(side.toLowerCase()) ? ' (' + side.toLowerCase() + ' side)' : '';
+    const subj = kind !== 'transformer' || !rel ? '' : /^(on|fed|in|at)\b/i.test(rel) ? 'this transformer is ' : /^secondary\b/i.test(rel) ? 'this transformer’s ' : 'this transformer ';
+    const relTxt = subj && /^[A-Z][a-z]/.test(rel) ? rel[0].toLowerCase() + rel.slice(1) : rel;   // "Secondary feeds …" after "this transformer’s"
+    const t = (kind === 'transformer' ? 'Transfer switch ' : 'Transformer ') + other + sideTxt + (rel ? ': ' + subj + drawingShowText(relTxt, row.b) : '');
+    if (other && !out.includes(t)) out.push(t);
+  });
+  return out;
+}
+// The register's "Field-verify items" for a row, as the card shows them
+function drawingVerifyOf(row) {
+  const t = drawingShowText(row.verify, row.b);
+  return t && !DRAWING_NONE_RE.test(t) ? t : '';
+}
 function drawingIsManual(row) { return /^MTS\b|manual/i.test(String(row.type || '')); }
 // What the asset list says made the switch: a suggestion for ATS make, never an answer
 function drawingMakerChoice(row) {
@@ -12881,23 +12934,29 @@ function drawingPrefillFor(kind, row, lines) {
   if (kind === 'transformer') {
     // the primary shutoff: a breaker (CB) in the panel it is fed from; a disconnect
     // (DISC, or fuses FU in one) is the switch itself, as build 184 asks it
-    if (a('pri') === 'different' && typed('pri')) pre.pri = { panel: typed('pri'), bkr: typedBkr('pri'), typed: true };
-    else if (a('pri') === 'matches') {
+    const drawnPri = () => {
       const fed = drawingDevice(row.fed, row.b), dev = drawingDevice(row.pri, row.b);
       const fedPanel = fed && DRAWING_PANEL_KINDS.includes(fed.kind) ? fed.name : '';
-      if (dev && (dev.kind === 'DISC' || dev.kind === 'FU')) pre.pri = { panel: dev.name, bkr: '', device: 'Disconnect' };
-      else if (fedPanel) pre.pri = { panel: fedPanel, bkr: (dev && dev.kind === 'CB') ? dev.name : '', device: 'Breaker' };
-    }
-    if (pre.pri) pre.pri.voltage = drawingVolts(row.pv);
-    if (a('sec') === 'different' && typed('sec')) pre.sec = { panel: typed('sec'), bkr: typedBkr('sec'), typed: true };
-    else if (a('sec') === 'matches') {
+      if (dev && (dev.kind === 'DISC' || dev.kind === 'FU')) return { panel: dev.name, bkr: '', device: 'Disconnect' };
+      return fedPanel ? { panel: fedPanel, bkr: (dev && dev.kind === 'CB') ? dev.name : '', device: 'Breaker' } : null;
+    };
+    const drawnSec = () => {
       const dev = drawingDevice(row.sec, row.b), l = drawingDevice(row.lands, row.b);
       const lands = l && DRAWING_PANEL_KINDS.includes(l.kind) ? l.name : '';
-      if (dev && dev.kind === 'CB' && lands) pre.sec = { panel: lands, bkr: dev.name };
-      else if (dev && dev.kind !== 'CB') pre.sec = { panel: dev.name, bkr: '' };
-      else if (lands) pre.sec = { panel: lands, bkr: '' };
-    }
-    if (pre.sec) pre.sec.voltage = drawingVolts(row.sv);
+      if (dev && dev.kind === 'CB' && lands) return { panel: lands, bkr: dev.name };
+      if (dev && dev.kind !== 'CB') return { panel: dev.name, bkr: '' };
+      return lands ? { panel: lands, bkr: '' } : null;
+    };
+    // Different: what was typed; only a breaker typed (the panel as drawn, its
+    // breaker labelled otherwise — build 190 second review) keeps the drawing's panel
+    const line = (k, drawn) => {
+      if (a(k) === 'different' && typed(k)) return { panel: typed(k), bkr: typedBkr(k), typed: true };
+      if (a(k) === 'different' && typedBkr(k)) { const d = drawn(); return d ? { panel: d.panel, bkr: typedBkr(k), typed: true, mixed: true } : null; }
+      return a(k) === 'matches' ? drawn() : null;
+    };
+    const pri = line('pri', drawnPri), sec = line('sec', drawnSec);
+    if (pri) pre.pri = Object.assign(pri, { voltage: drawingVolts(row.pv) });
+    if (sec) pre.sec = Object.assign(sec, { voltage: drawingVolts(row.sv) });
   } else {
     [['emer', 'ePanel'], ['norm', 'nPanel']].forEach(([k, col]) => {
       if (a(k) === 'different' && typed(k)) pre[k] = { panel: typed(k), typed: true };
@@ -12949,14 +13008,17 @@ function pickFromDrawings(kind, initial) {
     let list = [];
     const done = (row) => { ov.remove(); resolve(row || null); };
     ov.onclick = (e) => { if (e.target === ov) done(null); };
+    const SHOWN = 30;
     const paint = () => {
       const q = (document.getElementById('drawingPickInput') || {}).value || '';
-      list = drawingMatches(code, kind, q, bldg, 30);
+      const all = drawingMatches(code, kind, q, bldg, 100000);
+      list = all.slice(0, SHOWN);
+      const more = all.length - list.length;   // build 190 second review: the list said nothing past 30
       const box = document.getElementById('drawingPickList');
       if (!box) return;
       box.innerHTML = String(html`${!q.trim() && list.length ? html`<div style="font-size:12px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:.4px;margin:4px 0 6px;">Not yet surveyed${bldg ? ' in ' + bldg : ''}</div>` : ''}${list.map((m, n) => html`<button type="button" class="btn btn-outline" id="drawingPick_${n}" data-n="${n}" style="display:flex;width:100%;text-align:left;align-items:center;gap:10px;min-height:52px;padding:8px 12px;margin-bottom:6px;">
-        <span style="flex:1;min-width:0;"><span style="display:block;font-weight:700;">${drawingShortTag(m.row)}${drawingWarningsOf(kind, m.row).length ? html` <span style="font-size:11px;font-weight:700;color:#8a3b0b;background:#fff4e8;border:1px solid #f0b37e;border-radius:9px;padding:1px 7px;">&#9888; ${drawingWarningsOf(kind, m.row).length === 1 ? '1 warning' : drawingWarningsOf(kind, m.row).length + ' warnings'}</span>` : ''}</span>
-        <span style="display:block;font-size:12px;color:var(--text-dim);">${[m.row.b, m.row.loc, kind === 'transformer' ? (m.row.kva ? m.row.kva + ' kVA' : '') : (m.row.rating || ''), m.row.sheet ? 'sheet ' + m.row.sheet : ''].filter(Boolean).join(' · ')}</span></span></button>`)}${!list.length ? html`<div style="font-size:13px;color:var(--text-dim);padding:8px 0;">${q.trim() ? 'No match on the drawings.' : 'Every ' + DRAWING_KIND_NOUN[kind][0] + ' here on the drawings has a unit.'}</div>` : ''}`);
+        <span style="flex:1;min-width:0;"><span style="display:block;font-weight:700;">${drawingShortTag(m.row)}${m.done ? html` <span style="font-size:11px;font-weight:700;color:#175c3a;background:#eef8f2;border:1px solid #9fd3b5;border-radius:9px;padding:1px 7px;">&#10003; already surveyed: ${m.done}</span>` : ''}${drawingWarningsOf(kind, m.row).length ? html` <span style="font-size:11px;font-weight:700;color:#8a3b0b;background:#fff4e8;border:1px solid #f0b37e;border-radius:9px;padding:1px 7px;">&#9888; ${drawingWarningsOf(kind, m.row).length === 1 ? '1 warning' : drawingWarningsOf(kind, m.row).length + ' warnings'}</span>` : ''}</span>
+        <span style="display:block;font-size:12px;color:var(--text-dim);">${[m.row.b, m.row.loc, kind === 'transformer' ? (m.row.kva ? m.row.kva + ' kVA' : '') : (m.row.rating || ''), m.row.sheet ? 'sheet ' + m.row.sheet : ''].filter(Boolean).join(' · ')}</span></span></button>`)}${more > 0 ? html`<div id="drawingPickMore" style="font-size:13px;color:var(--text-dim);padding:4px 0 8px;">+ ${more} more &mdash; type the tag to find them.</div>` : ''}${!list.length ? html`<div style="font-size:13px;color:var(--text-dim);padding:8px 0;">${q.trim() ? 'No match on the drawings.' : 'Every ' + DRAWING_KIND_NOUN[kind][0] + ' here on the drawings has a unit.'}</div>` : ''}`);
       box.querySelectorAll('button[data-n]').forEach(b => { b.onclick = () => done(list[+b.dataset.n].row); });
     };
     ov.innerHTML = html`<div class="dialog" style="max-width:560px;width:100%;">
@@ -12985,15 +13047,17 @@ const ATS_TRANSITIONS = ['Open', 'Closed', 'Delayed', 'Look up later'];
 const ATS_BYPASS = ['Yes', 'No', 'Look up later'];
 function drawingCardDialog(kind, row, prior) {
   const lines = drawingCardLines(kind, row), warns = drawingWarningsOf(kind, row);
+  const links = drawingLinksOf(formFacilityCode(), kind, row), verify = drawingVerifyOf(row);
   const manual = kind === 'ats' && drawingIsManual(row);
   const state = { lines: {}, transition: (prior && prior.transition) || '', bypass: (prior && prior.bypass) || '' };
   lines.forEach(l => { const p = (prior && prior.lines && prior.lines[l.key]) || {}; state.lines[l.key] = { a: p.a || '', text: p.text || '', panel: p.panel || '', bkr: p.bkr || '' }; });
   if (typeof window.__askChoiceAuto === 'function') {
     let v;
-    try { v = window.__askChoiceAuto({ id: 'drawing-card', kind, tag: row.tag, lines: lines.map(l => l.key), warnings: warns, manual }); } catch (e) { v = 'later'; }
+    try { v = window.__askChoiceAuto({ id: 'drawing-card', kind, tag: row.tag, lines: lines.map(l => l.key), warnings: warns, links, verify, manual, transition: state.transition, bypass: state.bypass }); } catch (e) { v = 'later'; }
+    const kept = (x, k) => x[k] !== undefined ? String(x[k] || '') : state[k];   // left out: as the card opened
     return Promise.resolve(v).then(x => (x && typeof x === 'object' && x.value === 'use') ? {
       use: true, lines: Object.assign({}, state.lines, x.lines || {}),
-      transition: manual ? '' : (x.transition || ''), bypass: x.bypass || '' } : (x === 'not' ? { not: true } : null));
+      transition: manual ? '' : kept(x, 'transition'), bypass: kept(x, 'bypass') } : (x === 'not' ? { not: true } : null));
   }
   return new Promise(resolve => {
     const old = document.getElementById('drawingCardOverlay');
@@ -13003,12 +13067,17 @@ function drawingCardDialog(kind, row, prior) {
     ov.id = 'drawingCardOverlay';
     ov.style.display = 'flex';
     const done = (v) => { ov.remove(); resolve(v); };
-    ov.onclick = (e) => { if (e.target === ov) done(null); };
+    // a tap beside the card closes it only while nothing is answered (build 190 second review)
+    const answered = () => !!(state.transition || state.bypass) || Object.keys(state.lines).some(k => { const l = state.lines[k]; return l.a || l.text || l.panel || l.bkr; })
+      || Array.from(ov.querySelectorAll('input[data-text]')).some(i => i.value.trim());
+    ov.onclick = (e) => { if (e.target === ov && !answered()) done(null); };
     const seg = (id, opts, val) => html`<span style="display:inline-flex;flex-wrap:wrap;border:1px solid var(--border);border-radius:10px;overflow:hidden;">${opts.map(([v, label]) => html`<button type="button" class="drawing-seg" data-seg="${id}" data-v="${v}" style="min-height:44px;padding:0 12px;border:0;border-left:1px solid var(--border);font-size:14px;cursor:pointer;${val === v ? 'background:var(--accent);color:#fff;' : 'background:var(--input-bg);color:var(--text);'}">${label}</button>`)}</span>`;
     const paint = () => {
       const kept = {};
       ov.querySelectorAll('input[data-text]').forEach(i => { kept[i.dataset.text] = i.value; });
       Object.keys(kept).forEach(k => { const [key, f] = k.split(':'); state.lines[key][f] = kept[k]; });
+      // the scroll stays where the tech was (build 190 second review: every answer jumped back to the top)
+      const top = (document.getElementById('drawingCardScroll') || {}).scrollTop || 0;
       ov.innerHTML = html`<div class="dialog" style="max-width:720px;width:100%;">
         <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">
           <div style="flex:1;min-width:200px;"><h3 style="margin:0;">${drawingShortTag(row)}</h3>
@@ -13016,7 +13085,7 @@ function drawingCardDialog(kind, row, prior) {
           <span style="font-size:12px;font-weight:700;color:#0f5e51;background:#e6f4f1;border-radius:12px;padding:4px 10px;">${[row.sheet ? 'Sheet ' + row.sheet : '', row.set || '', 'not field-verified'].filter(Boolean).join(' · ')}</span>
         </div>
         <div style="font-size:13px;color:var(--text-dim);margin:8px 0 4px;">Check each line against what you see. Only Matches (or what you type for Different) fills the questions.</div>
-        <div style="max-height:56vh;overflow-y:auto;">
+        <div id="drawingCardScroll" style="max-height:56vh;overflow-y:auto;">
         ${lines.map(l => html`<div style="padding:10px 0;border-top:1px solid var(--border);">
           <div style="font-size:12px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:.4px;">${l.label}${l.side ? html` <span style="text-transform:none;font-weight:600;">(${l.side})</span>` : ''}</div>
           <div style="font-size:15px;font-weight:600;line-height:1.35;margin:2px 0;">${l.drawn}</div>
@@ -13030,6 +13099,8 @@ function drawingCardDialog(kind, row, prior) {
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;"><span style="width:130px;font-weight:600;">Bypass-isolation</span>${seg('bypass', ATS_BYPASS.map(x => [x, x]), state.bypass)}</div>
         </div>` : ''}
         ${warns.map(w => html`<div style="display:flex;gap:8px;padding:10px 12px;margin-top:8px;border-radius:10px;background:#fff4e8;border:1px solid #f0b37e;color:#7a3409;font-size:14px;line-height:1.45;"><span aria-hidden="true">&#9888;</span><span>${w}</span></div>`)}
+        ${links.length ? html`<div id="drawingCardLinks" style="font-size:13px;line-height:1.45;margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--input-bg);border:1px solid var(--border);"><b>Linked on the drawings:</b>${links.map(t => html`<br>&bull; ${t}`)}</div>` : ''}
+        ${verify ? html`<div id="drawingCardVerify" style="font-size:13px;line-height:1.45;margin-top:8px;padding:8px 12px;border-radius:10px;background:#e6f4f1;color:#0f3f37;"><b>To verify on site:</b> ${verify}</div>` : ''}
         ${row.conflicts && !DRAWING_NONE_RE.test(row.conflicts) ? html`<div style="font-size:13px;color:var(--text-dim);line-height:1.4;margin-top:8px;"><b>Drawing notes:</b> ${drawingShowText(row.conflicts, row.b)}</div>` : ''}
         </div>
         <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding-top:12px;">
@@ -13051,6 +13122,8 @@ function drawingCardDialog(kind, row, prior) {
       document.getElementById('drawingCardNot').onclick = () => done({ not: true });
       document.getElementById('drawingCardLater').onclick = () => done(null);
       document.getElementById('drawingCardUse').onclick = () => done({ use: true, lines: state.lines, transition: manual ? '' : state.transition, bypass: state.bypass });
+      const sc = document.getElementById('drawingCardScroll');
+      if (sc && top) sc.scrollTop = top;
     };
     document.body.appendChild(ov);
     paint();
@@ -13063,7 +13136,8 @@ async function checkUnitAgainstDrawings(kind, row, opts) {
   const session = formSession;
   const prior = drawingCheckOfForm();
   const same = prior && prior.tag === row.tag && prior.kind === kind && (prior.building || '') === (row.b || '');
-  const r = await drawingCardDialog(kind, row, same ? { lines: prior.lines, transition: unitAnswers.atsTransition, bypass: unitAnswers.atsBypass } : null);
+  // Transition / Bypass are the unit's answers, whatever switch it is matched to (build 190 second review)
+  const r = await drawingCardDialog(kind, row, { lines: same ? prior.lines : null, transition: unitAnswers.atsTransition, bypass: unitAnswers.atsBypass });
   if (session !== formSession) return false;
   if (r && r.not && same) { delete unitAnswers.drawingCheck; renderUnitQuestions(true); autoSaveCurrent(); showToast('Not matched to the drawings'); return false; }
   if (!r || !r.use) { if (!same) showToast('Not matched yet — the Equipment ID box offers it again'); return false; }
@@ -13077,7 +13151,7 @@ async function checkUnitAgainstDrawings(kind, row, opts) {
       const panel = keys.includes('panel') ? drawingCellText(got.panel || got.text) : '', bkr = keys.includes('bkr') ? drawingCellText(got.bkr) : '';
       if (panel) lines[l.key].panel = panel;
       if (bkr) lines[l.key].bkr = bkr;
-      const text = panel ? panel + (bkr ? ' bkr ' + bkr : '') : drawingCellText(got.text);
+      const text = panel ? panel + (bkr ? ' bkr ' + bkr : '') : bkr ? 'bkr ' + bkr : drawingCellText(got.text);
       if (text) lines[l.key].text = text;
     }
   });
@@ -13091,18 +13165,26 @@ async function checkUnitAgainstDrawings(kind, row, opts) {
     pre: drawingPrefillFor(kind, row, lines)
   };
   if (row.conflicts && !DRAWING_NONE_RE.test(row.conflicts)) unitAnswers.drawingCheck.notes = drawingShowText(row.conflicts, row.b);
+  const links = drawingLinksOf(code, kind, row), verify = drawingVerifyOf(row);
+  if (links.length) unitAnswers.drawingCheck.links = links;
+  if (verify) unitAnswers.drawingCheck.verify = verify;
   if (kind === 'ats') {
-    const mk = drawingMakerChoice(row), hints = drawingBackfeedHints(row);
+    const mk = drawingMakerChoice(row), hints = drawingBackfeedHints(row), manual = drawingIsManual(row);
     if (mk) unitAnswers.drawingCheck.makerHint = mk + (mk === 'Other' ? ' (' + drawingCellText(row.maker).split('/')[0].trim() + ')' : '');
     if (hints.length) unitAnswers.drawingCheck.backfeedHints = hints;
-    if (r.transition) unitAnswers.atsTransition = r.transition;
-    if (r.bypass) unitAnswers.atsBypass = r.bypass;
+    if (manual) unitAnswers.drawingCheck.manual = true;
+    // what the card says, cleared too (it opened with the unit's answers); a manual switch's card asks no transition
+    if (!manual) { if (r.transition) unitAnswers.atsTransition = r.transition; else delete unitAnswers.atsTransition; }
+    if (r.bypass) unitAnswers.atsBypass = r.bypass; else delete unitAnswers.atsBypass;
   }
-  // The name: the tag without the building prefix, where the box still holds the type, a template or nothing
+  // The name: the tag without the building prefix, where the box holds nothing, the
+  // type, a template — or part of the row's name typed to find it ("3em" for T-3EM;
+  // build 190 second review). A name of the row's own as typed (a label's "ATS 9-PH-1") stays.
   const nm = document.getElementById('equipName');
   if (nm) {
-    const cur = nm.value.trim().toLowerCase();
-    if (!cur || cur === String(getEquipType() || '').toLowerCase() || cur === String(getTemplate() || '').toLowerCase()) nm.value = drawingShortTag(row);
+    const cur = nm.value.trim().toLowerCase(), curN = drawingNorm(cur), names = drawingRowNames(row);
+    const fragment = !same && curN && !names.includes(curN) && names.some(n => n.includes(curN));   // a first match only: a reopened card keeps the name
+    if (!cur || fragment || cur === String(getEquipType() || '').toLowerCase() || cur === String(getTemplate() || '').toLowerCase()) nm.value = drawingShortTag(row);
   }
   const filled = opts && opts.beforeQuestions ? 0 : fillFromDrawingsWhereMissing(kind);
   drawingIdInput();   // the Equipment ID box's list closes: the unit is matched
@@ -13153,10 +13235,12 @@ function drawingIdInput() {
   const typeName = q.toLowerCase() === String(getEquipType() || '').toLowerCase();
   const d = drawingCheckOfForm();
   const typing = document.activeElement === document.getElementById('equipName') && !anyDialogOpen();
-  _drawingIdList = (!typing || !kind || (d && d.kind === kind)) ? [] : drawingMatches(code, kind, typeName ? '' : q, getBuilding(), 6);
+  const all = (!typing || !kind || (d && d.kind === kind)) ? [] : drawingMatches(code, kind, typeName ? '' : q, getBuilding(), 100000);
+  _drawingIdList = all.slice(0, 6);
+  const more = all.length - _drawingIdList.length;
   if (!_drawingIdList.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
   box.style.display = '';
-  box.innerHTML = html`<div style="font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:.4px;margin:6px 0 4px;">${q && !typeName ? 'On the drawings' : 'Not yet surveyed' + (getBuilding() ? ' in ' + getBuilding() : '')}</div>${_drawingIdList.map((m, n) => html`<button type="button" class="btn btn-outline" id="drawingId_${n}" onmousedown="event.preventDefault()" onclick="pickDrawingIdMatch(${n})" style="display:block;width:100%;text-align:left;min-height:44px;padding:6px 10px;margin-bottom:4px;"><b>${drawingShortTag(m.row)}</b> <span style="font-size:12px;color:var(--text-dim);">${[m.row.loc, m.row.sheet ? 'sheet ' + m.row.sheet : ''].filter(Boolean).join(' · ')}</span></button>`)}`;
+  box.innerHTML = html`<div style="font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:.4px;margin:6px 0 4px;">${q && !typeName ? 'On the drawings' : 'Not yet surveyed' + (getBuilding() ? ' in ' + getBuilding() : '')}</div>${_drawingIdList.map((m, n) => html`<button type="button" class="btn btn-outline" id="drawingId_${n}" onmousedown="event.preventDefault()" onclick="pickDrawingIdMatch(${n})" style="display:block;width:100%;text-align:left;min-height:44px;padding:6px 10px;margin-bottom:4px;"><b>${drawingShortTag(m.row)}</b> <span style="font-size:12px;color:var(--text-dim);">${[m.row.loc, m.row.sheet ? 'sheet ' + m.row.sheet : ''].filter(Boolean).join(' · ')}</span>${m.done ? html` <span style="font-size:12px;font-weight:700;color:#175c3a;">&#10003; already surveyed: ${m.done}</span>` : ''}</button>`)}${more > 0 ? html`<div style="font-size:12px;color:var(--text-dim);padding:2px 2px 4px;">+ ${more} more &mdash; type more of the tag</div>` : ''}`;
 }
 function hideDrawingIdList() { setTimeout(() => { const b = document.getElementById('drawingMatchList'); if (b) { b.style.display = 'none'; b.innerHTML = ''; } }, 200); }
 async function pickDrawingIdMatch(n) {
@@ -13215,7 +13299,7 @@ async function reopenDrawingCard() {
   if (row && (row.b || '') === (d.building || '')) { await checkUnitAgainstDrawings(d.kind, row); return; }
   const a = { matches: 'Matches', different: 'Different', cantSee: 'Can’t see' };
   await askChoice({ id: 'drawing-card-kept', defaultValue: 'ok', title: escHtml((d.name || d.tag) + ' — as checked ' + (d.at || '')),
-    html: html`The register for this facility isn’t on this device now. What was checked:<br>${Object.keys(d.lines || {}).map(k => { const l = d.lines[k]; return html`&bull; <b>${l.label}</b>: ${l.drawn} &mdash; ${a[l.a] || 'not checked'}${l.text ? ' (“' + l.text + '”)' : ''}<br>`; })}`,
+    html: html`The register for this facility isn’t on this device now. What was checked:<br>${Object.keys(d.lines || {}).map(k => { const l = d.lines[k]; return html`&bull; <b>${l.label}</b>: ${l.drawn} &mdash; ${a[l.a] || 'not checked'}${l.text ? ' (“' + l.text + '”)' : ''}<br>`; })}${(d.links || []).map(t => html`&bull; ${t}<br>`)}${d.verify ? html`<b>To verify on site:</b> ${d.verify}` : ''}`,
     choices: [{ value: 'ok', label: 'OK', primary: true }] });
 }
 

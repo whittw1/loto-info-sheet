@@ -21415,7 +21415,7 @@
     'Other downstream devices (machine-read, check)', 'Special considerations (backfeed, ATS, solar, UPS)', 'Drawing conflicts and notes', 'Field-verify items', 'Asset inventory match (name-based)'];
   const XF190_ROWS = [
     ['Bldg 9X', '9X_T-9X', 'E-901', '2021 one-line set (test)', 'Rm 901', 'Interior', '75', '3.5', '480', '208', 'CB 9X_T-9X, Square D (FD), 150 A', 'PNL 9X_DP9, Rm 900, 480V 300A',
-      'CB 9X_P9 Main, Square D (LA), 400 A', 'PNL 9X_P9, Rm 901, 208V 400A', '', 'Secondary feeds the N terminal of ATS 9X_ATS-T1.', 'Sheet E-901 shows 9X_DP9 as 9X_DP-9.', '', ''],
+      'CB 9X_P9 Main, Square D (LA), 400 A', 'PNL 9X_P9, Rm 901, 208V 400A', '', 'Secondary feeds the N terminal of ATS 9X_ATS-T1.', 'Sheet E-901 shows 9X_DP9 as 9X_DP-9.', 'Confirm 9X_DP9 breaker 9X_T-9X accepts a lock.', ''],
     ['Bldg 9X', '9X_T-9Y', 'E-901', '2015 design set (test), not as-built', 'Roof', 'Exterior', '45', '', '480', '208', 'DISC 9X_T-9Y Disc, Roof, with FU 60 A', 'PNL 9X_DP9, Rm 900',
       'None drawn', 'PNL 9X_P9Y, Rm 902, 208V', '', 'None identified on the drawing.', 'None', '', ''],
     [], ['Bldg 8', '8_T-8A', 'E-801', '2021 one-line set (test)', 'Rm 801', 'Interior', '30', '', '480', '208', 'CB 8_T-8A, GE, 50 A', 'SWBD 8_MSB, Rm 800', 'CB 8_P8 Main', 'PNL 8_P8', '', 'None identified on the drawing.', '', '', '']];
@@ -21427,7 +21427,7 @@
   const ATS190_ROWS = [
     ['Bldg 9X', '9X_ATS-T1', '"9X_9ATS-1" (E-902 label); "ATS 9-PH-1" (field label)', 'E-902', '2021 one-line set (test)', 'Rm 900', 'Interior', 'ATS', '400 A', 'Not shown on the drawing', 'No bypass drawn',
       'PNL 9X_LDP9, Rm 900, 208V', 'CB 9X_ATS-T1, GE (TFJ), 150 A', 'E-902', '9X_T-9X', 'PNL 9X_EM9, Rm 900, 208V', 'CB 9X_9ATS-1, Square D (LA), 300 A', 'E-903', '',
-      'PNL 9X_EML, Rm 905, 208V', 'CB 9X_EML Main, 400 A', '', 'UPS: CB 9X_UPS Main on PNL 9X_EML', 'Cascaded: the emergency source of this switch is fed from MTS 9X_MT9.', 'None', '', 'ATS-T1', 'ASCO 7000 / 7ACTS'],
+      'PNL 9X_EML, Rm 905, 208V', 'CB 9X_EML Main, 400 A', '', 'UPS: CB 9X_UPS Main on PNL 9X_EML', 'Cascaded: the emergency source of this switch is fed from MTS 9X_MT9.', 'None', 'Transition type and bypass-isolation from the nameplate.', 'ATS-T1', 'ASCO 7000 / 7ACTS'],
     ['Bldg 9X', '9X_MT9', '', 'E-903', '2021 one-line set (test)', 'Exterior', 'Exterior', 'MTS (manual)', '400 A', 'Manual transfer switch as labeled', 'No bypass drawn',
       'SWBD 9X_MSB', 'CB 9X_MT9 N', 'E-903', '', 'DISC 9X_Temp Gen Hookup', 'None drawn', 'E-903', '', 'PNL 9X_EM9', '', '', 'None found on the sheets read', 'None identified on the drawing.', '', '', '', '']];
   const XREF190 = [['Transformer cross-ref (title row)'], ['Building', 'Transfer switch tag (as drawn)', 'Side of the switch', 'Transformer tag (as drawn)', 'Relation', 'Transformer register tab'],
@@ -21570,6 +21570,29 @@
       await late;
       got.late = (drawingRegFor('Other190') || {}).transformer.file;
       want(got.late === 'other-190b.xlsx', 'a late read: ' + got.late);
+      // build 190 second review: a building whose tags carry another prefix ("Therapy Pool" → POOL_) drops it too
+      const regsWas = _drawingRegs;
+      _drawingRegs = Object.assign({}, regsWas, { Pool190: { transformer: { rows: [{ b: 'Therapy Pool', tag: 'POOL_TX-1' }, { b: 'Therapy Pool', tag: 'POOL_TX-2' }] } } });
+      got.pool = [drawingShortTag({ b: 'Therapy Pool', tag: 'POOL_TX-1' }), drawingShowText('CB POOL_TX-1 in PNL POOL_PP1; fed from ME_X', 'Therapy Pool'), drawingShortTag({ tag: '100_EATS1031A', b: 'Bldg 103' })].join(' | ');
+      want(got.pool === 'TX-1 | CB TX-1 in PNL PP1; fed from ME_X | 100_EATS1031A', 'a prefix most of a building\'s tags carry: ' + got.pool);
+      // the picker past 30 rows says how many more
+      _drawingRegs = Object.assign({}, regsWas, { Many190: { transformer: { rows: Array.from({ length: 40 }, (_, i) => ({ b: 'Bldg 9X', tag: '9X_TM-' + String(i).padStart(2, '0') })) } } });
+      setHospitalCode('Many190'); setBuilding('Building 9X');
+      const hook = window.__askChoiceAuto; window.__askChoiceAuto = undefined;
+      const pickP = pickFromDrawings('transformer', '');
+      got.more = [document.querySelectorAll('#drawingPickList button[data-n]').length, ((document.getElementById('drawingPickMore') || {}).textContent || '').replace(/\s+/g, ' ').trim()].join(' | ');
+      if (document.getElementById('drawingPickSkip')) document.getElementById('drawingPickSkip').click();
+      await pickP;
+      window.__askChoiceAuto = hook;
+      setHospitalCode(REG190);
+      _drawingRegs = regsWas;
+      want(got.more === '30 | + 10 more — type the tag to find them.', 'past 30: ' + got.more);
+      // a read that a write overtook, the write having set nothing yet: read again
+      _drawingRegs = {}; _drawingRegsEarlier = {}; _drawingRegsLoaded = false;
+      const reread = loadDrawingRegisters(); _drawingRegsWrites++;
+      await reread;
+      got.reread = [_drawingRegsLoaded, !!drawingRegFor(REG190), !!drawingRegFor('Other190')].join();
+      want(got.reread === 'true,true,true', 'read again: ' + got.reread);
     });
     if (sel) sel.value = selWas; if (custom) custom.value = customWas;
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
@@ -21585,7 +21608,7 @@
       const seen = {};
       const T = {
         'drawing-pick': o => { seen.items = o.items.join(','); return '9X_T-9X'; },
-        'drawing-card': o => { seen.card = [o.tag, o.lines.join('+'), o.warnings.join('/')].join(' | '); return { value: 'use', lines: { pri: { a: 'matches' }, sec: { a: 'matches' } } }; },
+        'drawing-card': o => { seen.card = [o.tag, o.lines.join('+'), o.warnings.join('/')].join(' | '); seen.links = o.links.join(' / '); seen.verify = o.verify; return { value: 'use', lines: { pri: { a: 'matches' }, sec: { a: 'matches' } } }; },
         'xfmr-primary-feed': o => (seen.pri = o.input.value), 'xfmr-primary-feed-breaker': o => (seen.priB = o.input.value), 'xfmr-primary-feed-voltage': o => (seen.priV = drawnVolt190(o)),
         'xfmr-secondary-main': o => (seen.sec = o.input.value), 'xfmr-secondary-main-breaker': o => (seen.secB = o.input.value), 'xfmr-secondary-main-voltage': o => (seen.secV = drawnVolt190(o)),
         'xfmr-other-sources': { value: 'ok', checked: ['none'] }, 'xfmr-photos': 'later' };
@@ -21601,6 +21624,9 @@
       got.check = [d.kind, d.tag, d.name, d.building, d.sheet, d.set, d.file, d.lines && d.lines.pri.a, d.lines && d.lines.sec.drawn, (d.warnings || []).map(w => w.text + '=' + (w.checked || 'open')).join(), d.notes].join(' | ');
       want(got.name === 'T-9X', 'the name: ' + got.name);
       want(got.check === 'transformer | 9X_T-9X | T-9X | Bldg 9X | E-901 | 2021 one-line set (test) | test-xfmr-190.xlsx | matches | CB P9 Main, Square D (LA), 400 A | Secondary feeds the N terminal of ATS ATS-T1.=open | Sheet E-901 shows DP9 as DP-9.', 'drawingCheck: ' + got.check);
+      // build 190 second review: the cross-ref's link and the field-verify items, on the card and kept
+      got.linked = [seen.links, seen.verify, (d.links || []).join(' / '), d.verify].join(' | ');
+      want(got.linked === 'Transfer switch ATS-T1 (normal side): this transformer’s secondary feeds the N terminal | Confirm DP9 breaker T-9X accepts a lock. | Transfer switch ATS-T1 (normal side): this transformer’s secondary feeds the N terminal | Confirm DP9 breaker T-9X accepts a lock.', 'links and field-verify: ' + got.linked);
       got.banner = bannerText190();
       want(/From the drawings: T-9X · sheet E-901 · not field-verified · 1 to check/.test(got.banner) && !!document.getElementById('drawingWarnCheck_0'), 'the banner: ' + got.banner);
       got.notice = collectSaveNotices().filter(x => /drawings/.test(x)).join(' / ');
@@ -21634,6 +21660,15 @@
       want([seen2.pri, seen2.priB, seen2.priV, seen2.sec, seen2.secB].join('|') === 'DP-NEW|12|480V||', 'Different / Can\'t see: ' + got.seen2);
       got.name2 = [document.getElementById('equipName').value, unitAnswers.drawingCheck.lines.pri.text, unitAnswers.drawingCheck.lines.sec.a, (unitAnswers.drawingCheck.warnings || []).length, bannerText190()].join(' | ');
       want(/^XF-550b \| DP-NEW bkr 12 \| cantSee \| 0 \| From the drawings: T-9Y · sheet E-901 · not field-verified Drawings$/.test(got.name2), 'typed name kept, no warnings: ' + got.name2);
+      // Different with only the breaker typed: the drawing's panel with that breaker (build 190 second review)
+      await resetAppState();
+      const seen5 = {};
+      await unit190('', 'Transformer', Object.assign({}, T, {
+        'drawing-pick': '9X_T-9X', 'drawing-card': { value: 'use', lines: { pri: { a: 'different', bkr: '14' } } },
+        'xfmr-primary-feed': o => { seen5.pri = o.input.value; seen5.hint = String(o.html).replace(/<[^>]+>/g, ''); return o.input.value; },
+        'xfmr-primary-feed-breaker': o => (seen5.priB = o.input.value), 'xfmr-primary-feed-voltage': drawnVolt190 }));
+      got.bkrOnly = [seen5.pri, seen5.priB, /The panel from the drawings \(checked\); the breaker as you typed it on the drawings card\./.test(seen5.hint), unitAnswers.drawingCheck.lines.pri.text, xfmrRows184()[0]].join(' | ');
+      want(got.bkrOnly === 'DP9 | 14 | true | bkr 14 | Electrical 480V|Breaker|Primary Feed: DP9 bkr 14|Meter|primaryFeed', 'only the breaker typed: ' + got.bkrOnly);
       // Skip: not asked again on this unit, nothing prefilled
       await resetAppState();
       const seen3 = {};
@@ -21643,6 +21678,32 @@
       await withDialogs({ choice: (o) => { again += o.id; return 'cancel'; } }, async () => { await maybePickFromDrawings('transformer'); });
       got.skip = [before, again || 'none', seen3.pri === '' ? 'empty' : seen3.pri, !!unitAnswers.drawingSkipped, bannerText190() || 'no banner'].join(' | ');
       want(got.skip === '1 | none | empty | true | no banner', 'Skip: ' + got.skip);
+      // matched later from the Equipment ID box by part of its tag: the box takes the tag (build 190 second review)
+      const nm = document.getElementById('equipName');
+      nm.value = '9y'; nm.focus(); drawingIdInput();
+      got.fragList = ((document.getElementById('drawingMatchList') || {}).textContent || '').replace(/\s+/g, ' ').trim();
+      await withDialogs({ choice: { 'drawing-card': { value: 'use', lines: {} } } }, async () => { await pickDrawingIdMatch(0); });
+      got.fragment = [nm.value, (unitAnswers.drawingCheck || {}).tag].join(' | ');
+      nm.blur();
+      want(/^On the drawings\s*T-9Y/.test(got.fragList) && got.fragment === 'T-9Y | 9X_T-9Y', 'a fragment typed: ' + got.fragList + ' → ' + got.fragment);
+      // the card itself: the link and field-verify shown; a tap beside it closes it only while nothing is answered; an answer keeps the scroll
+      const css = document.createElement('style'); css.textContent = '#drawingCardScroll{max-height:90px !important}'; document.head.appendChild(css);
+      const hook2 = window.__askChoiceAuto; window.__askChoiceAuto = undefined;
+      const row9X = drawingRowByTag(REG190, 'transformer', '9X_T-9X');
+      const cardP = drawingCardDialog('transformer', row9X, null);
+      got.cardDom = [!!document.getElementById('drawingCardLinks'), ((document.getElementById('drawingCardVerify') || {}).textContent || '').trim()].join(' | ');
+      document.getElementById('drawingCardOverlay').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      got.closedEmpty = [!document.getElementById('drawingCardOverlay'), String(await cardP)].join();
+      const cardP2 = drawingCardDialog('transformer', row9X, null);
+      const sc = document.getElementById('drawingCardScroll'); sc.scrollTop = 60; const top0 = sc.scrollTop;
+      document.querySelector('#drawingCardOverlay button.drawing-seg[data-seg="line:sec"][data-v="matches"]').click();
+      const top1 = document.getElementById('drawingCardScroll').scrollTop;
+      document.getElementById('drawingCardOverlay').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      got.kept = [top0 > 0, top1 === top0, !!document.getElementById('drawingCardOverlay')].join();
+      if (document.getElementById('drawingCardLater')) document.getElementById('drawingCardLater').click();
+      await cardP2;
+      window.__askChoiceAuto = hook2; css.remove();
+      want(got.cardDom === 'true | To verify on site: Confirm DP9 breaker T-9X accepts a lock.' && got.closedEmpty === 'true,null' && got.kept === 'true,true,true', 'the card: ' + [got.cardDom, got.closedEmpty, got.kept].join(' / '));
       // a facility without a register: never asked
       await resetAppState();
       setHospitalCode('Other190');
@@ -21663,7 +21724,7 @@
       const seen = {};
       got.asked = await unit190('', 'ATS', {
         'drawing-pick': o => { seen.items = o.items.join(','); return '9X_ATS-T1'; },
-        'drawing-card': o => { seen.card = [o.lines.join('+'), o.manual].join(' | '); return { value: 'use', lines: { emer: { a: 'matches' }, norm: { a: 'different', panel: 'LDP 9 NEW' }, load: { a: 'cantSee' } }, transition: 'Look up later', bypass: 'No' }; },
+        'drawing-card': o => { seen.card = [o.lines.join('+'), o.manual].join(' | '); seen.links = o.links.join(' / '); seen.verify = o.verify; return { value: 'use', lines: { emer: { a: 'matches' }, norm: { a: 'different', panel: 'LDP 9 NEW' }, load: { a: 'cantSee' } }, transition: 'Look up later', bypass: 'No' }; },
         'ats-emergency-feed': o => (seen.e = o.input.value), 'ats-normal-feed': o => (seen.n = o.input.value) }, '208V');
       want(/drawing-pick > drawing-card > ats-emergency-feed > ats-normal-feed/.test(got.asked), 'the order: ' + got.asked);
       got.seen = JSON.stringify(seen);
@@ -21680,12 +21741,20 @@
       got.labels = Object.values(unitSheetCells(formEntryLike())).map(c => c[0]).join(',');
       want(!/transition|bypass|drawing/i.test(got.labels) && /ATS Make/.test(got.labels), 'never on the sheet: ' + got.labels);
       want(unitAnswers.atsTransition === 'Delayed', 'changed in the questions');
+      // build 190 second review: the switch's link and field-verify items; the card opens with the unit's answers, and one cleared there is cleared
+      want(seen.links === 'Transformer T-9X (normal side): Secondary feeds the N terminal' && seen.verify === 'Transition type and bypass-isolation from the nameplate.', 'the switch\'s link and items: ' + got.seen);
+      await withDialogs({ choice: o => { if (o.id !== 'drawing-card') return 'cancel'; got.cardT = [o.transition, o.bypass].join('/'); return { value: 'use', transition: '', bypass: 'No' }; } }, async () => { await reopenDrawingCard(); });
+      got.cleared = [got.cardT, unitAnswers.atsTransition || 'none', unitAnswers.atsBypass, unitAnswers.drawingCheck.lines.norm.text].join(' | ');
+      want(got.cleared === 'Delayed/No | none | No | LDP 9 NEW', 'cleared on the card: ' + got.cleared);
       // an MTS: no transition
       await resetAppState();
       got.asked2 = await unit190('', 'ATS', { 'drawing-pick': '9X_MT9', 'drawing-card': o => { got.mtsCard = o.manual; return { value: 'use', lines: { emer: { a: 'matches' } }, transition: 'Open', bypass: 'Yes' }; },
         'ats-emergency-feed': o => (got.mtsE = o.input.value), 'ats-normal-feed': '' }, '208V');
       got.mts = [got.mtsCard, unitAnswers.atsTransition || 'none', unitAnswers.atsBypass, got.mtsE].join(' | ');
       want(got.mts === 'true | none | Yes | Temp Gen Hookup', 'the MTS: ' + got.mts);
+      renderUnitQuestions(true);
+      got.mtsQ = [!!document.getElementById('uq_atsTransition'), !!document.getElementById('uq_atsBypass'), unitAnswers.drawingCheck.manual].join();
+      want(got.mtsQ === 'false,true,true', 'the MTS asks no transition in its questions: ' + got.mtsQ);
       // skipped at first, matched later from the Equipment ID box: blank feeds filled, a typed one kept
       await resetAppState();
       await unit190('ATS 9-PH-1', 'ATS', { 'drawing-pick': 'cancel', 'ats-emergency-feed': '', 'ats-normal-feed': 'NDP-TYPED' }, '208V');
@@ -21727,6 +21796,9 @@
       // not yet surveyed
       got.left = drawingMatches(REG190, 'transformer', '', 'Building 9X').map(x => x.row.tag).join() + ' / ' + drawingMatches(REG190, 'ats', '', 'Building 9X').map(x => x.row.tag).join();
       want(got.left === '9X_T-9Y / 9X_MT9', 'not yet surveyed: ' + got.left);
+      // a search shows what a unit already has (build 190 second review)
+      got.done = drawingMatches(REG190, 'transformer', 't-9', 'Building 9X').map(x => x.row.tag + '=' + (x.done || '-')).join(',');
+      want(got.done === '9X_T-9X=T-9X,9X_T-9Y=-', 'already surveyed: ' + got.done);
       // entries.json
       const { zip, confirms } = await runExport({ confirmResponse: true });
       if (zip) {
