@@ -610,7 +610,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b192</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b193</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -696,7 +696,8 @@ if ('serviceWorker' in navigator) {
       </div>
       <div class="form-group">
         <label>Location / Room</label>
-        <input type="text" id="equipRoom" placeholder="e.g. Room 20" oninput="autoSaveCurrent()">
+        <input type="text" id="equipRoom" placeholder="e.g. Room 20" autocomplete="off" oninput="autoSaveCurrent();roomListInput()" onfocus="roomListInput()" onblur="hideRoomList()" onchange="roomAsListed()">
+        <div id="roomMatchList" style="display:none;"></div>
       </div>
       <div class="form-group">
         <label>Template</label>
@@ -1006,7 +1007,7 @@ if ('serviceWorker' in navigator) {
           <button type="button" id="settingsBuildingsEarlier" onclick="putBackEarlierBuildingList()" style="display:none;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text-dim);font-size:13px;cursor:pointer;">Earlier lists&hellip;</button>
         </div>
         <input type="file" id="buildingListFile" accept=".xlsx,.csv,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display:none;" onchange="importBuildingListFile(this)">
-        <div style="font-size:11px;color:var(--text-dim);margin-top:6px;line-height:1.4;">An .xlsx or .csv: the column headed Building or Bldg (else the first column); a Name or Description column shows beside each. The Building menu then lists them, with Enter Building for one not listed. Kept on this device only &mdash; import it on each iPad.</div>
+        <div style="font-size:11px;color:var(--text-dim);margin-top:6px;line-height:1.4;">An .xlsx or .csv: the column headed Building or Bldg (else the first column); a Name or Description column shows beside each. The Building menu then lists them, with Enter Building for one not listed. With a Room column too (one row per room, its building beside it &mdash; or one tab per building, named for it), the Room box offers each building&rsquo;s rooms as it is typed; a room not listed can still be typed. Kept on this device only &mdash; import it on each iPad.</div>
       </div>
       <div id="settingsDrawingsBox" style="margin-top:12px;padding:10px;border:1px solid var(--border);border-radius:8px;">
         <div style="font-size:13px;font-weight:600;">&#128208; Drawing registers (transformers, transfer switches)</div>
@@ -1370,7 +1371,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 192;
+const APP_BUILD = 193;
 
 // ============================================================================
 // DATA
@@ -3307,6 +3308,7 @@ function init() {
   openPhotoDB().then(() => {
     console.log('Photo DB ready (loto_photos_v3)');
     loadDrawingRegisters();   // build 190
+    loadRoomLists();   // build 193
     // Quick test: can we actually write and read? (The key is excluded from
     // every "stored photos" listing, so a leftover never shows as an orphan.)
     const testKey = IDB_SELFTEST_KEY;
@@ -4918,8 +4920,9 @@ function deviceRoomControl(src, i, open) {
       <input type="text" id="src_room_b_${i}" value="${building}" maxlength="${DEVICE_ROOM_BUILDING_MAX}" list="src_room_bl_${i}" placeholder="Building"
         aria-label="Building of the device's room" oninput="typeDeviceRoom(${i})" onchange="commitDeviceRoom(${i},'b')">
       <datalist id="src_room_bl_${i}">${list.map(v => html`<option value="${v}"></option>`)}</datalist>
-      <input type="text" id="src_room_r_${i}" value="${room}" maxlength="${DEVICE_ROOM_ROOM_MAX}" placeholder="Room, e.g. 3C101"
-        aria-label="Room the device is in" oninput="typeDeviceRoom(${i})" onchange="commitDeviceRoom(${i},'r')">
+      <input type="text" id="src_room_r_${i}" value="${room}" maxlength="${DEVICE_ROOM_ROOM_MAX}" placeholder="Room, e.g. 3C101" list="src_room_rl_${i}"
+        aria-label="Room the device is in" oninput="typeDeviceRoom(${i})" onfocus="paintDeviceRoomRooms(${i})" onchange="commitDeviceRoom(${i},'r')">
+      <datalist id="src_room_rl_${i}" data-for="${deviceRoomRoomsKey(building)}">${deviceRoomRoomOptions(building)}</datalist>
       <button type="button" class="btn btn-sm btn-outline src-room-clear" ${d ? '' : 'hidden'} onclick="clearDeviceRoom(${i})">Clear</button>
     </div>${deviceRoomHintHtml(src, i)}</div>`;
 }
@@ -4963,7 +4966,7 @@ function openDeviceRoom(index) {
   }
   if (r) { r.focus(); r.select(); }
 }
-function typeDeviceRoom(index) { takeDeviceRoomBoxes(index); }
+function typeDeviceRoom(index) { takeDeviceRoomBoxes(index); paintDeviceRoomRooms(index); }   // build 193: the building's rooms
 // A box left: its text tidied. The room box left blank, or naming the unit's own room,
 // takes the room off (the unit's own room is where its rows number anyway).
 function commitDeviceRoom(index, which) {
@@ -4986,6 +4989,7 @@ function commitDeviceRoom(index, which) {
     return dropDeviceRoom(index);
   }
   if (d) { b.value = d.building; r.value = d.room; }
+  paintDeviceRoomRooms(index);   // build 193
   paintDeviceRoomHint(index);
   refreshSourceDependents(index);
 }
@@ -12559,27 +12563,21 @@ function sheetCellText(c) {
   if (formula && (typeof v === 'number' || typeof v === 'string')) return String(v);
   return c.text == null ? '' : String(c.text);
 }
-async function readBuildingFileRows(file) {
+// Build 193: every visible sheet ({ name, rows }) — a room list can be one tab per
+// building; a .csv is one sheet named for the file.
+async function readListFileSheets(file) {
   const name = String(file.name || '').toLowerCase();
-  if (/\.(csv|txt)$/.test(name)) return parseCsvRows(csvTextOf(await file.arrayBuffer()));
+  if (/\.(csv|txt)$/.test(name)) return [{ name: String(file.name || ''), rows: parseCsvRows(csvTextOf(await file.arrayBuffer())), csv: true }];
   if (/\.xls$/.test(name)) throw new Error('it is an old .xls file — save it in Excel as .xlsx (Excel Workbook) and import that');
   if (!/\.xls[xm]$/.test(name)) throw new Error('it is not an .xlsx or .csv file — save or export the list as one of those and import that');
-  if (typeof ExcelJS === 'undefined') throw new Error('the Excel library is not loaded — restart the app');
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(await file.arrayBuffer());
-  for (const ws of wb.worksheets) {
-    if (ws.state && ws.state !== 'visible') continue;   // a hidden lookup sheet is not the list (build 143)
-    const rows = [];
-    ws.eachRow({ includeEmpty: true }, (row, r) => {
-      const cells = [];
-      row.eachCell({ includeEmpty: true }, (c, k) => { cells[k - 1] = sheetCellText(c); });
-      rows[r - 1] = Array.from(cells, x => x || '');
-    });
-    const dense = Array.from(rows, r => r || []);
-    if (dense.some(r => r.some(x => String(x).trim()))) return dense;
-  }
-  return [];
+  return readWorkbookSheets(file);   // the visible sheets only: a hidden lookup sheet is not the list (build 143)
 }
+// The building list is the first visible sheet with any text
+function firstSheetRowsWithText(sheets) {
+  const s = (sheets || []).find(sh => (sh.rows || []).some(r => (r || []).some(x => String(x).trim())));
+  return s ? s.rows : [];
+}
+async function readBuildingFileRows(file) { return firstSheetRowsWithText(await readListFileSheets(file)); }
 // Which column holds the buildings: the first headed Building / Bldg (in the
 // first 10 rows) that isn't a name column ("Building Name" counts only when it
 // is the one there). No such heading: the first column with any text, every row.
@@ -12643,14 +12641,19 @@ function paintBuildingListSettings() {
   if (!el) return;
   const code = settingsFacilityPick(), n = buildingListFor(code).length, l = getBuildingLists()[code];
   const e = code ? earlierBuildingListsFor(code).length : 0;
+  // build 193: the facility's rooms, and their earlier lists
+  if (!_roomListsLoaded && !_roomListsLoading) loadRoomLists();   // the launch's read failed: try again
+  const rs = code ? roomListFor(code) : null, re = code ? earlierRoomListsFor(code).length : 0;
   el.textContent = (!code ? 'Pick the facility first — each facility has its own list.'
     : n ? n + ' building' + (n === 1 ? '' : 's') + ' for ' + hospitalName(code) + (l && l.file ? ' (from ' + l.file + ')' : '') + '.'
     : 'No list for ' + hospitalName(code) + ' — Building is typed for each unit.')
-    + (e ? ' ' + e + ' earlier list' + (e === 1 ? '' : 's') + ' kept.' : '');
+    + (rs ? ' Rooms: ' + roomListLabel(rs) + (rs.file ? ' (from ' + rs.file + ')' : '') + '.' : '')
+    + (e ? ' ' + e + ' earlier list' + (e === 1 ? '' : 's') + ' kept.' : '')
+    + (re ? ' ' + re + ' earlier room list' + (re === 1 ? '' : 's') + ' kept.' : '');
   const rm = document.getElementById('settingsBuildingsRemove');
-  if (rm) rm.style.display = n ? '' : 'none';
+  if (rm) rm.style.display = (n || rs) ? '' : 'none';
   const back = document.getElementById('settingsBuildingsEarlier');
-  if (back) back.style.display = e ? '' : 'none';
+  if (back) back.style.display = (e || re) ? '' : 'none';
   paintDrawingRegisterSettings();   // build 190: the facility's drawing registers, beside its buildings
 }
 function pickBuildingListFile() {
@@ -12664,9 +12667,17 @@ async function importBuildingListFile(input) {
   if (!file) return;
   const code = settingsFacilityPick();
   if (!code) { showToast('Pick the facility first — each facility has its own building list', true); return; }
-  let parsed;
-  try { parsed = buildingListFromRows(await readBuildingFileRows(file)); }
+  let parsed, sheets;
+  try { sheets = await readListFileSheets(file); }
   catch (e) { showToast('⚠ Could not read ' + file.name + ': ' + ((e && e.message) || e), true); return; }
+  // build 193: a Room column makes it a room list. The preview offers "Buildings only";
+  // a room list that can't be read falls back to the building list when the first sheet
+  // has a Building heading (a notes tab or an "Rm" count never blocks a building list).
+  parsed = buildingListFromRows(firstSheetRowsWithText(sheets));
+  const rooms = roomListFromSheets(sheets);
+  if (rooms && !(rooms.error && parsed.column && parsed.items.length)) {
+    if (await importRoomList(code, file, rooms) !== 'buildings') return;
+  }
   const items = parsed.items, n = items.length;
   if (!n) { showToast('⚠ No buildings found in ' + file.name, true); return; }
   if (n > BUILDING_LIST_MAX) { showToast('⚠ ' + file.name + ' lists ' + n + ' buildings — more than ' + BUILDING_LIST_MAX + '. Is it the right column?', true); return; }
@@ -12690,31 +12701,44 @@ async function importBuildingListFile(input) {
   showToast('✔ ' + n + ' building' + (n === 1 ? '' : 's') + ' for ' + hospitalName(code));
 }
 const BUILDING_LIST_NOT_KEPT = '⚠ The current building list could not be kept — this device’s storage is full. Nothing changed.';
-function removeBuildingListForSettingsFacility() {
-  const code = settingsFacilityPick(), n = buildingListFor(code).length;
-  if (!code || !n) return;
-  if (!confirm('Remove the ' + n + ' buildings for ' + hospitalName(code) + ' from the Building menu?\n\nThe list is kept under Earlier lists, where it can be put back. Saved units keep their buildings; Building is typed for new ones.')) return;
-  if (!keepCurrentBuildingList(code)) { showToast(BUILDING_LIST_NOT_KEPT, true); return; }
-  setBuildingListFor(code, null);
-  settleEarlierBuildingLists(code);
-  paintBuildingListSettings();
-  renderBuildingOptions();
-  showToast('Building list removed — kept under Earlier lists');
+// Build 193: the facility's rooms go with it (both kept under Earlier lists)
+async function removeBuildingListForSettingsFacility() {
+  const code = settingsFacilityPick(), n = buildingListFor(code).length, rs = roomListFor(code), rn = roomCountOf(rs);
+  if (!code || (!n && !rn)) return;
+  const ask = !rn
+    ? 'Remove the ' + n + ' buildings for ' + hospitalName(code) + ' from the Building menu?\n\nThe list is kept under Earlier lists, where it can be put back. Saved units keep their buildings; Building is typed for new ones.'
+    : 'Remove the ' + [n ? n + ' building' + (n === 1 ? '' : 's') : '', rn + ' room' + (rn === 1 ? '' : 's')].filter(Boolean).join(' and ') + ' for ' + hospitalName(code) + '?\n\n'
+      + (n ? 'Both are' : 'The rooms are') + ' kept under Earlier lists, where they can be put back. Saved units keep their buildings and rooms; ' + (n ? 'Building and Room are' : 'Room is') + ' typed for new ones.';
+  if (!confirm(ask)) return;
+  if (n) {
+    if (!keepCurrentBuildingList(code)) { showToast(BUILDING_LIST_NOT_KEPT, true); return; }
+    setBuildingListFor(code, null);
+    settleEarlierBuildingLists(code);
+    paintBuildingListSettings();
+    renderBuildingOptions();
+  }
+  if (rn) {
+    try { await storeRoomList(code, () => null); }
+    catch (e) { showToast('⚠ ' + (n ? 'Building list removed, but the rooms were not: ' : 'Rooms not removed: ') + ((e && e.message) || e), true); return; }
+  }
+  showToast((n && rn ? 'Building list and rooms removed' : n ? 'Building list removed' : 'Rooms removed') + ' — kept under Earlier lists');
 }
 // Settings → Earlier lists…: one goes back in the Building menu, and the list it
 // replaces is kept in its place (build 143).
 async function putBackEarlierBuildingList() {
-  const code = settingsFacilityPick(), earlier = earlierBuildingListsFor(code);
-  if (!code || !earlier.length) return;
-  const n = buildingListFor(code).length;
+  const code = settingsFacilityPick(), earlier = earlierBuildingListsFor(code), earlierRooms = earlierRoomListsFor(code);
+  if (!code || (!earlier.length && !earlierRooms.length)) return;
+  const n = buildingListFor(code).length, rn = roomCountOf(roomListFor(code));
   const when = s => { const d = new Date(s); return isNaN(d.getTime()) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
   const go = await askChoice({
     id: 'building-earlier', defaultValue: 'cancel',
     title: '&#127970; Earlier building lists for ' + escHtml(hospitalName(code)),
-    html: html`The lists ${hospitalName(code)} had before an import or Remove list, newest first. The one you pick goes back in the Building menu${n ? html`; the current list of ${n} is kept here in its place` : ''}.`,
+    html: html`The lists ${hospitalName(code)} had before an import or Remove list, newest first. The one you pick goes back in the Building menu${n ? html`; the current list of ${n} is kept here in its place` : ''}.${earlierRooms.length ? html` A room list goes back in the Room box${rn ? html`; the current ${rn} rooms are kept here in their place` : ''}.` : ''}`,
     choices: earlier.map((x, k) => ({ value: 'k' + k, label: x.items.length + ' building' + (x.items.length === 1 ? '' : 's') + (x.file ? ' — ' + x.file : '') + (x.until ? ' (until ' + when(x.until) + ')' : '') }))
+      .concat(earlierRooms.map((x, k) => ({ value: 'r' + k, label: roomListLabel(x) + (x.file ? ' — ' + x.file : '') + (x.until ? ' (until ' + when(x.until) + ')' : '') })))
       .concat([{ value: 'cancel', label: 'Cancel' }])
   });
+  if (/^r\d+$/.test(String(go || ''))) return putBackEarlierRoomList(code, earlierRooms[+String(go).slice(1)]);   // build 193
   const pick = /^k\d+$/.test(String(go || '')) ? earlier[+String(go).slice(1)] : null;
   if (!pick) { showToast('Building list not changed'); return; }
   if (!keepCurrentBuildingList(code, pick.items)) { showToast(BUILDING_LIST_NOT_KEPT, true); return; }
@@ -12726,6 +12750,344 @@ async function putBackEarlierBuildingList() {
   paintBuildingListSettings();
   renderBuildingOptions();
   showToast('✔ ' + pick.items.length + ' building' + (pick.items.length === 1 ? '' : 's') + ' for ' + hospitalName(code) + ' put back');
+}
+
+// ---- Rooms per building (build 193) ---------------------------------------------
+// wilkins 2026-12-18: "If I gave you a list of rooms for each building in an excel
+// file, could you populate the room list dropdown based on each building?" — the Room
+// box "Pick or type". Settings → Buildings at this facility → Import from Excel… reads
+// a Room column too: one row per room with its Building beside it (a blank Building is
+// the one above it), or one tab per building, named for it. The Room box then offers
+// the form's building's rooms as it is typed (the Equipment ID box's list, build 190);
+// a room not listed is still typed. A typed room that is a listed one written another
+// way (case, spaces, - . /, a leading Room / Rm — build 192's fold) is written as
+// listed when the box is left and at Save & New. A room list finds its building as
+// loto-web folds buildings (buildingKeyOf: "Bldg 100" is 100). Kept per facility in the
+// app's database, not beside the building lists: a campus can list tens of thousands
+// of rooms, and the building lists' store also holds the saved units. An import that
+// replaces a room list, and Remove list, keep it under Earlier lists (wilkins' rule:
+// nothing on the device is overwritten). A room file also makes the Building menu when
+// the facility has none, or when the tech picks that. Nothing exported changes: the
+// room is the box's text, as before; the Device Room box (build 167) offers the same.
+const ROOM_LISTS_KEY = 'room_lists';
+const ROOM_LISTS_EARLIER_KEY = 'room_lists_earlier';
+const ROOM_LISTS_EARLIER_MAX = 5;   // as the building lists keep (build 143)
+const ROOM_LIST_MAX = 50000;
+const ROOM_MATCH_SHOWN = 6;
+const DEVICE_ROOM_OPTIONS_MAX = 3000;
+let _roomLists = {}, _roomListsEarlier = {};
+// As the drawing registers (build 190): the memory copy is only for reading; every
+// write reads what is stored, changes it and writes in one transaction.
+let _roomListsLoaded = false, _roomListsLoading = null, _roomListsWrites = 0;
+const roomListsObj = x => (x && typeof x === 'object' && !Array.isArray(x)) ? x : {};
+function loadRoomLists() {
+  if (_roomListsLoading) return _roomListsLoading;
+  const gen = _roomListsWrites;
+  let again = false;
+  _roomListsLoading = getMetadataMany([ROOM_LISTS_KEY, ROOM_LISTS_EARLIER_KEY]).then(v => {
+    if (gen === _roomListsWrites) {
+      _roomLists = roomListsObj(v[ROOM_LISTS_KEY]);
+      _roomListsEarlier = roomListsObj(v[ROOM_LISTS_EARLIER_KEY]);
+      _roomListsLoaded = true;
+    } else if (!_roomListsLoaded) again = true;   // a write began during this read and set nothing yet: read again
+    paintBuildingListSettings();
+  }).catch(e => console.warn('room lists not read', e)).then(() => { _roomListsLoading = null; if (again) return loadRoomLists(); });
+  return _roomListsLoading;
+}
+// change(lists, earlier) edits the STORED values in place; false or a reason = nothing to write
+function roomListsTx(change) {
+  let out = null, refused = '';
+  _roomListsWrites++;
+  return claimedMetadataTx([ROOM_LISTS_KEY, ROOM_LISTS_EARLIER_KEY], (st, v) => {
+    const lists = Object.assign({}, roomListsObj(v[ROOM_LISTS_KEY])), earlier = Object.assign({}, roomListsObj(v[ROOM_LISTS_EARLIER_KEY]));
+    const r = change(lists, earlier);
+    if (r === false || typeof r === 'string') { refused = r || 'nothing to change'; out = { lists, earlier }; return; }
+    st.put(lists, ROOM_LISTS_KEY);
+    st.put(earlier, ROOM_LISTS_EARLIER_KEY);
+    out = { lists, earlier };
+  }).then(r => {
+    if (r.ok && out) { _roomLists = out.lists; _roomListsEarlier = out.earlier; _roomListsLoaded = true; }
+    paintBuildingListSettings();
+    if (!r.ok) throw new Error('another tab of the app holds this device’s data');
+    if (refused) throw new Error(refused);
+    return true;
+  }, e => { paintBuildingListSettings(); throw e; });
+}
+// A list's content, to keep one copy of the same list (build 143's rule)
+function roomSetSig(x) { return JSON.stringify((x && x.buildings) || null); }
+// The stored list joins the earlier ones (newest first, five kept); then make(stored)
+// is stored — null removes it. A list back in use is no longer an earlier one.
+function storeRoomList(code, make) {
+  return roomListsTx((lists, earlier) => {
+    const cur = lists[code] || null, next = make(cur);
+    let kept = Array.isArray(earlier[code]) ? earlier[code] : [];
+    if (cur && (!next || roomSetSig(cur) !== roomSetSig(next))) {
+      const sig = roomSetSig(cur);
+      kept = [Object.assign({}, cur, { until: new Date().toISOString() })].concat(kept.filter(x => roomSetSig(x) !== sig));
+    }
+    if (next) { const sig = roomSetSig(next); kept = kept.filter(x => roomSetSig(x) !== sig); lists[code] = next; }
+    else delete lists[code];
+    kept = kept.slice(0, ROOM_LISTS_EARLIER_MAX);
+    if (kept.length) earlier[code] = kept; else delete earlier[code];
+  });
+}
+function roomListFor(code) {
+  const s = _roomLists[code || ''];
+  return (s && Array.isArray(s.buildings) && s.buildings.length) ? s : null;
+}
+function earlierRoomListsFor(code) {
+  const l = _roomListsEarlier[code || ''];
+  return Array.isArray(l) ? l.filter(x => x && Array.isArray(x.buildings) && x.buildings.length) : [];
+}
+function roomCountOf(set) {
+  return (set && Array.isArray(set.buildings)) ? set.buildings.reduce((n, x) => n + ((x && Array.isArray(x.rooms)) ? x.rooms.length : 0), 0) : 0;
+}
+function countOf(n, word) { return Number(n).toLocaleString('en-US') + ' ' + word + (n === 1 ? '' : 's'); }
+function roomListLabel(set) { return countOf(roomCountOf(set), 'room') + ' in ' + countOf(set.buildings.length, 'building'); }
+// A room as it is matched: build 192's fold (case, spaces, - . /, a leading Room / Rm)
+function roomOnlyKey(v) { const t = String(v || ''); return roomFold(t.replace(ROOM_WORD_RE, '')) || roomFold(t); }
+// building key → its rooms, once per stored list
+const _roomIndexOf = new WeakMap();
+function roomsFor(code, building) {
+  const set = roomListFor(code), key = buildingKeyOf(building);
+  if (!set || !key) return [];
+  let m = _roomIndexOf.get(set);
+  if (!m) {
+    m = new Map();
+    set.buildings.forEach(x => { if (x && Array.isArray(x.rooms) && !m.has(buildingKeyOf(x.b))) m.set(buildingKeyOf(x.b), x.rooms); });
+    _roomIndexOf.set(set, m);
+  }
+  return m.get(key) || [];
+}
+
+// -- Reading a room list --
+// A Room heading is the whole cell, as Building's is: "Room", "Rm", "Room #", "Room No.",
+// "Room Number", "ROOM_NO", "Room Number (VA)", "Space ID", "Space Number" — never
+// "Room Name" or "Rooms" (a building list's count of them), or "Space" alone (an area).
+const ROOM_HEAD = /^(?:rm|room)\.?[\s_#-]*(?:no|nbr|num|number|id|code)?\.?[\s_#:-]*(?:\([a-z .]*\))?[\s:]*$|^space[\s_#-]*(?:no|nbr|num|number|id|code)\.?[\s:]*$/i;
+const ROOM_LABEL_HEAD = /^(?:rm|room|space)\.?[\s_-]*(?:names?|descriptions?|desc|use|function|title|type)\b/i;
+// The header row (first 10 rows) with a Room column: its Building column (as the
+// building list reads it), the building's own name column ("Building Name" only), and
+// the room's name — a Room Name / Description first, else a Name / Description, then a
+// Use / Function / Title column, nearest after the room's; never a building's, a
+// floor's or another place's (the rows are rooms).
+function roomTableOf(rows) {
+  const clean = x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim();
+  for (let r = 0; r < Math.min((rows || []).length, 10); r++) {
+    const cells = (rows[r] || []).map(clean);
+    const rCol = cells.findIndex(t => ROOM_HEAD.test(t));
+    if (rCol < 0) continue;
+    const bCols = cells.map((t, k) => BUILDING_HEAD.test(t) ? k : -1).filter(k => k >= 0);
+    let bCol = bCols.find(k => !BUILDING_NAME_HEAD.test(cells[k]));
+    if (bCol === undefined) bCol = bCols.length ? bCols[0] : -1;
+    const bName = bCols.find(k => k !== bCol && BUILDING_NAME_HEAD.test(cells[k]));
+    let lCol = cells.findIndex((t, k) => k !== rCol && ROOM_LABEL_HEAD.test(t));
+    if (lCol < 0) {
+      let best = -1;
+      cells.forEach((t, k) => {
+        if (k === rCol || bCols.includes(k) || ROOM_HEAD.test(t) || !BUILDING_NAME_HEAD.test(t) || OTHER_PLACE_HEAD.test(t) || /^(bldg|building|floor|level)/i.test(t)) return;
+        const rank = (NAME_WORD_HEAD.test(t) ? 2 : 0) + (k > rCol ? 1 : 0);
+        if (rank > best) { best = rank; lCol = k; }
+      });
+    }
+    return { head: r, rCol, bCol, bName: bName === undefined ? -1 : bName, lCol, cells };
+  }
+  return null;
+}
+// → null (no Room column: a building list), { error }, or { buildings: [{ b, label?, rooms:
+// [{ v, label? }] }], count, perTab, sheets, columns }. Every sheet with a Room and a
+// Building column is read (repeats skipped); with none, the tabs with a Room column are
+// one building each (two or more: a single tab's name is no building).
+function roomListFromSheets(sheets) {
+  const clean = x => String(x == null ? '' : x).replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();   // "|" splits the sheet's Device Room cell
+  const tables = (sheets || []).map(sh => ({ sh, t: roomTableOf(sh.rows || []) })).filter(x => x.t);
+  if (!tables.length) return null;
+  const withB = tables.filter(x => x.t.bCol >= 0), perTab = !withB.length, use = perTab ? tables : withB, head = use[0].t;
+  const roomCol = head.cells[head.rCol];
+  if (perTab && use.length < 2) return { error: 'it has a ' + roomCol + ' column but no Building column — add a Building column beside the rooms, or put each building on its own tab named for it' };
+  const byKey = new Map(), order = [];
+  let count = 0;
+  for (const { sh, t } of use) {
+    const rows = sh.rows || [];
+    let last = '', lastName = '';
+    for (let r = t.head + 1; r < rows.length; r++) {
+      const row = rows[r] || [], room = clean(row[t.rCol]);
+      let b = perTab ? clean(sh.name) : clean(row[t.bCol]), bName = t.bName >= 0 ? clean(row[t.bName]) : '';
+      if (room === t.cells[t.rCol] && (perTab || b === t.cells[t.bCol])) continue;   // the header again (each printed page): not a building to carry down
+      if (!perTab) { if (b) { last = b; lastName = bName; } else { b = last; bName = bName || lastName; } }   // a blank Building is the one above it
+      if (!room || !b || b === BUILDING_CUSTOM_VALUE) continue;
+      const key = buildingKeyOf(b);
+      if (!key) continue;
+      let x = byKey.get(key);
+      if (!x) { x = { b, label: '', rooms: [], seen: new Set() }; byKey.set(key, x); order.push(x); }
+      if (!x.label && bName && bName !== b) x.label = bName;
+      const rk = roomOnlyKey(room);
+      if (x.seen.has(rk)) continue;
+      x.seen.add(rk);
+      const label = t.lCol >= 0 ? clean(row[t.lCol]) : '';
+      x.rooms.push(label && label !== room ? { v: room, label } : { v: room });
+      count++;
+    }
+  }
+  const buildings = order.filter(x => x.rooms.length).map(x => x.label ? { b: x.b, label: x.label, rooms: x.rooms } : { b: x.b, rooms: x.rooms });
+  if (!count) return { error: 'its ' + roomCol + ' column has no rooms' + (perTab ? '' : ' with a building') };
+  if (count > ROOM_LIST_MAX) return { error: 'it lists ' + countOf(count, 'room') + ' — more than ' + ROOM_LIST_MAX.toLocaleString('en-US') + '. Is it the right column?' };
+  if (buildings.length > BUILDING_LIST_MAX) return { error: 'it lists ' + countOf(buildings.length, 'building') + ' — more than ' + BUILDING_LIST_MAX + '. Is it the right column?' };
+  return { buildings, count, perTab, sheets: use.map(x => x.sh.name),
+    columns: { room: roomCol, building: perTab ? '' : head.cells[head.bCol], label: head.lCol >= 0 ? head.cells[head.lCol] : '', buildingName: head.bName >= 0 ? head.cells[head.bName] : '' } };
+}
+// The preview, then the rooms stored — and the Building menu made from the file's
+// buildings when the facility has none (or the tech picks it). A building on the menu
+// keeps its own spelling and name there.
+async function importRoomList(code, file, parsed) {
+  if (parsed.error) { showToast('⚠ ' + file.name + ': ' + parsed.error, true); return; }
+  const n = parsed.count, nb = parsed.buildings.length, c = parsed.columns;
+  const list = buildingListFor(code), menuKeys = new Set(list.map(it => buildingKeyOf(it.v)));
+  const off = list.length ? parsed.buildings.filter(x => !menuKeys.has(buildingKeyOf(x.b))) : [];
+  const cur = roomListFor(code), curN = roomCountOf(cur);
+  const shown = parsed.buildings.slice(0, 8);
+  const roomText = r => r.label ? r.v + ' (' + r.label + ')' : r.v;
+  const go = await askChoice({
+    id: 'room-import', defaultValue: 'use',
+    title: '&#127970; ' + escHtml(countOf(n, 'room')) + ' in ' + escHtml(countOf(nb, 'building')) + ' for ' + escHtml(hospitalName(code)),
+    html: html`From <b>${file.name}</b>, ${parsed.perTab ? html`one tab per building (${parsed.sheets.slice(0, 4).join(', ')}${parsed.sheets.length > 4 ? raw(', &hellip;') : ''}), column <b>${c.room}</b>` : html`columns <b>${c.building}</b> and <b>${c.room}</b>`}${c.label ? html`, names from <b>${c.label}</b>` : ''}:${shown.map(x => html`<br>&bull; <b>${x.b}</b> &mdash; ${countOf(x.rooms.length, 'room')}: ${x.rooms.slice(0, 3).map(roomText).join(', ')}${x.rooms.length > 3 ? raw(', &hellip;') : ''}`)}${nb > shown.length ? html`<br>&hellip; and ${countOf(nb - shown.length, 'more building')}` : ''}<br><br>${!list.length
+      ? html`The Building menu gets ${nb === 1 ? 'this building' : html`these ${nb} buildings`} too${c.buildingName ? html`, names from <b>${c.buildingName}</b>` : ''}. `
+      : off.length ? html`<b>Not on the Building menu:</b> ${off.slice(0, 6).map(x => x.b).join(', ')}${off.length > 6 ? html` and ${off.length - 6} more` : ''} &mdash; their rooms are offered only when the building is entered as written here. `
+      : html`${nb === 1 ? 'It is' : html`All ${nb} are`} on the Building menu. `}The Room box offers a building's rooms as it is typed; a room not listed can still be typed. A room is saved as listed. Units already saved keep their rooms.${curN ? html` The current room list (${countOf(curN, 'room')}) is kept under Earlier lists, where it can be put back.` : ''} The list stays on this device &mdash; import it on each iPad.`,
+    choices: [{ value: 'use', label: 'Use these ' + countOf(n, 'room'), primary: true }]
+      .concat(off.length ? [{ value: 'menu', label: 'Use them, and these ' + countOf(nb, 'building') + ' as the Building menu' }] : [])
+      .concat([{ value: 'buildings', label: 'Buildings only — no rooms' }, { value: 'cancel', label: 'Cancel' }])
+  });
+  if (go === 'buildings') return 'buildings';   // the building list's own import, as before build 193
+  if (go !== 'use' && go !== 'menu') { showToast('Rooms not changed'); return; }
+  const at = new Date().toISOString(), fileName = String(file.name || '');
+  const makeMenu = !list.length || go === 'menu';
+  let items = null;
+  if (makeMenu) {
+    items = parsed.buildings.map(x => {
+      const old = list.find(it => buildingKeyOf(it.v) === buildingKeyOf(x.b));
+      const v = old ? old.v : x.b, label = x.label || (old && old.label) || '';
+      return label && label !== v ? { v, label } : { v };
+    });
+    // checked before the rooms are stored: a device too full to keep the current menu changes nothing
+    if (!keepCurrentBuildingList(code, items)) { showToast(BUILDING_LIST_NOT_KEPT, true); return; }
+  }
+  try { await storeRoomList(code, () => ({ buildings: parsed.buildings.map(x => ({ b: x.b, rooms: x.rooms })), file: fileName, at })); }
+  catch (e) {
+    if (makeMenu) settleEarlierBuildingLists(code);   // the menu's copy taken first goes again (it is the menu itself)
+    showToast('⚠ The rooms could not be stored (' + ((e && e.message) || e) + ') — nothing changed', true); return;
+  }
+  let menuNote = '', menuFailed = false;
+  if (makeMenu) {
+    if (setBuildingListFor(code, { items, file: fileName, at })) { settleEarlierBuildingLists(code); menuNote = ', and the Building menu'; }
+    else { settleEarlierBuildingLists(code); menuFailed = true; menuNote = ' — but the Building menu could not be changed: this device’s storage is full'; }
+  }
+  paintBuildingListSettings();
+  renderBuildingOptions();
+  showToast((menuFailed ? '⚠ ' : '✔ ') + countOf(n, 'room') + ' in ' + countOf(nb, 'building') + ' for ' + hospitalName(code) + menuNote, menuFailed);
+}
+// Settings → Earlier lists… → a room list: it goes back in the Room box, the current one kept in its place
+async function putBackEarlierRoomList(code, want) {
+  if (!want) { showToast('Building list not changed'); return; }
+  const wantSig = roomSetSig(want);
+  try {
+    await roomListsTx((lists, stored) => {
+      const list = Array.isArray(stored[code]) ? stored[code] : [], at = list.findIndex(x => x && x.until === want.until && roomSetSig(x) === wantSig);
+      if (at < 0) return 'that earlier room list is no longer on this device';
+      const pick = Object.assign({}, list[at]); delete pick.until;
+      const cur = lists[code], rest = list.filter((x, i) => i !== at && (!cur || roomSetSig(x) !== roomSetSig(cur)));
+      const kept = (cur ? [Object.assign({}, cur, { until: new Date().toISOString() })] : []).concat(rest).slice(0, ROOM_LISTS_EARLIER_MAX);
+      if (kept.length) stored[code] = kept; else delete stored[code];
+      lists[code] = pick;
+    });
+    showToast('✔ ' + roomListLabel(want) + ' for ' + hospitalName(code) + ' put back');
+  } catch (e) { showToast('⚠ Nothing changed: ' + ((e && e.message) || e), true); }
+}
+
+// -- The Room box's list --
+// Best first: the room itself, then rooms starting with what is typed, then holding it,
+// then a room whose name holds it; the list's own order within each. Nothing typed: all.
+function roomMatches(rooms, typed) {
+  const q = roomOnlyKey(typed), ql = roomFold(typed);
+  if (!q) return rooms.slice();
+  const out = [[], [], [], []];
+  rooms.forEach(r => {
+    const k = roomOnlyKey(r.v);
+    if (k === q) out[0].push(r);
+    else if (k.startsWith(q)) out[1].push(r);
+    else if (k.includes(q)) out[2].push(r);
+    else if (r.label && roomFold(r.label).includes(ql)) out[3].push(r);
+  });
+  return out[0].concat(out[1], out[2], out[3]);
+}
+let _roomMatchList = [];
+function hideRoomMatches() {
+  _roomMatchList = [];
+  const box = document.getElementById('roomMatchList');
+  if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+}
+function roomListInput() {
+  const box = document.getElementById('roomMatchList'), input = document.getElementById('equipRoom');
+  if (!box || !input) return;
+  const building = getBuilding(), typing = document.activeElement === input && !anyDialogOpen();
+  const rooms = typing ? roomsFor(formFacilityCode(), building) : [];
+  const typed = input.value.trim(), all = rooms.length ? roomMatches(rooms, typed) : [];
+  if (!rooms.length || (all.length === 1 && all[0].v === typed) || (!all.length && !typed)) { hideRoomMatches(); return; }
+  _roomMatchList = all.slice(0, ROOM_MATCH_SHOWN);
+  box.style.display = '';
+  if (!_roomMatchList.length) {
+    box.innerHTML = html`<div style="font-size:12px;color:var(--text-dim);margin:6px 0 4px;">Not on the list for ${building} (${countOf(rooms.length, 'room')}) &mdash; saved as typed</div>`;
+    return;
+  }
+  const more = all.length - _roomMatchList.length;
+  box.innerHTML = html`<div style="font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:.4px;margin:6px 0 4px;">Rooms in ${building}${typed ? '' : ' (' + rooms.length.toLocaleString('en-US') + ')'}</div>${_roomMatchList.map((r, n) => html`<button type="button" class="btn btn-outline" id="roomPick_${n}" onmousedown="event.preventDefault()" onclick="pickRoomMatch(${n})" style="display:block;width:100%;text-align:left;min-height:44px;padding:6px 10px;margin-bottom:4px;"><b>${r.v}</b>${r.label ? html` <span style="font-size:12px;color:var(--text-dim);">${r.label}</span>` : ''}</button>`)}${more > 0 ? html`<div style="font-size:12px;color:var(--text-dim);padding:2px 2px 4px;">+ ${more.toLocaleString('en-US')} more &mdash; type more of the room</div>` : ''}`;
+}
+// Left: the list goes (a tap on it keeps the box focused, so it is never lost first)
+function hideRoomList() {
+  setTimeout(() => { if (document.activeElement !== document.getElementById('equipRoom')) hideRoomMatches(); }, 200);
+}
+function pickRoomMatch(n) {
+  const r = _roomMatchList[n], input = document.getElementById('equipRoom');
+  if (!r || !input) return;
+  input.value = r.v;
+  autoSaveCurrent();
+  hideRoomMatches();
+  input.blur();
+}
+// A typed room that is ONE listed room written another way → the list's spelling ('' if none)
+function roomListedSpelling(code, building, room) {
+  const t = String(room || '').trim(), k = roomOnlyKey(t);
+  if (!k) return '';
+  const hits = roomsFor(code, building).filter(r => roomOnlyKey(r.v) === k);
+  return (hits.length === 1 && hits[0].v !== t) ? hits[0].v : '';
+}
+// The Room box left (and Save & New, quiet): a listed room is written as listed
+function roomAsListed(quiet) {
+  const input = document.getElementById('equipRoom');
+  if (!input) return '';
+  const v = roomListedSpelling(formFacilityCode(), getBuilding(), input.value);
+  if (!v) return '';
+  input.value = v;
+  autoSaveCurrent();
+  if (!quiet) showToast('Room ' + v + ' — as the list for ' + getBuilding() + ' writes it');
+  return v;
+}
+// The Device Room box's rooms: the building typed there, else the unit's own
+function deviceRoomRoomsKey(building) {   // the list itself too: one loaded, imported or put back since is painted again
+  const set = roomListFor(formFacilityCode());
+  return formFacilityCode() + '|' + buildingKeyOf(String(building || '').trim() || getBuilding()) + '|' + (set ? set.at || '' : '');
+}
+function deviceRoomRoomOptions(building) {
+  return roomsFor(formFacilityCode(), String(building || '').trim() || getBuilding()).slice(0, DEVICE_ROOM_OPTIONS_MAX)
+    .map(r => html`<option value="${r.v}">${r.label || ''}</option>`);
+}
+function paintDeviceRoomRooms(index) {
+  const dl = document.getElementById('src_room_rl_' + index), b = document.getElementById('src_room_b_' + index);
+  if (!dl || !b) return;
+  const key = deviceRoomRoomsKey(b.value);
+  if (dl.dataset.for === key) return;
+  dl.dataset.for = key;
+  dl.innerHTML = String(html`${deviceRoomRoomOptions(b.value)}`);
 }
 
 // ---- Drawing registers, per facility (build 190) --------------------------------
@@ -20467,6 +20829,10 @@ function performSaveAndNew() {
   // as leaving it would have (every way to save comes through here)
   const roomNotes = settleDeviceRoomTexts();
   if (roomNotes.length) showToast(roomNotes.join('\n'));
+  // build 193: the Room box not left first — a listed room written as listed; never a saved
+  // unit's own room left as it was (a unit only looked at closes unchanged, builds 139/140)
+  { const ed = formEditTarget(), box = document.getElementById('equipRoom');
+    if (!(ed && box && String(ed.equipRoom || '') === box.value)) roomAsListed(true); }
   const seenSourceIds = new Set();
   sources.forEach(src => {
     if (!src) return;
