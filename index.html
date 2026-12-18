@@ -610,7 +610,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b193</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b195</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -1371,7 +1371,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 193;
+const APP_BUILD = 195;
 
 // ============================================================================
 // DATA
@@ -6517,8 +6517,10 @@ function xfmrPhotoMark(n) {
 // are gone; one "Read the data plate" reads the Data Plate photo with the iPad's
 // own text recognition (Apple Vision, on the device — no signal needed) and SORTS
 // the text into the fields: the number after KVA, the HV/PRI and LV/SEC voltages,
-// %Z / IMP / IZ, the °C before RISE (never the insulation class), the K-Factor,
-// the taps ("+2x2.5% -4x2.5%", or counted from a tap-voltage table), and the
+// %Z / IMP / IZ, the °C before RISE or after it ("RISE: 115 °C", Square D, build 194;
+// never the insulation class), the K-Factor,
+// the taps ("+2x2.5% -4x2.5%", or counted from a tap-voltage table, evenly
+// stepped or, since build 194, rounded as Square D prints it), and the
 // Connection worked out (DELTA, a "Y" secondary, or a three-phase 208/120 with
 // no H0 terminal). Tested 2026-12-14 on five real plates (Palo Alto QL13B and
 // NL03B, Eaton; Atlanta NX-AG-6, EX-AB-1, NX-AB-1, Powersmiths) and 30 worse
@@ -6658,6 +6660,11 @@ function readPlateText(r) {
     const m = /(\d{2,3})\s*°?\s*C\s*RISE/i.exec(b.text);
     if (m && PLATE_RISES.includes(+m[1])) { set('tempRise', m[1] + ' C', b.text); break; }
   }
+  // the °C after a RISE label on the same line: "RISE: 115 ° C" (Square D, build 194)
+  if (!F.tempRise) for (const b of L) {
+    const m = /\bRISE\b\s*[:=.]?\s*(\d{2,3})\s*°?\s*C\b/i.exec(b.text);
+    if (m && PLATE_RISES.includes(+m[1])) { set('tempRise', m[1] + ' C', b.text); break; }
+  }
   if (!F.tempRise) for (const lab of L.filter(b => /\bRISE\b/i.test(b.text))) {
     const v = plateOnRow(L, lab, t => /^(\d{2,3})\s*°?\s*C$/i.test(t.replace(/\s+/g, ' ')));
     if (v && PLATE_RISES.includes(parseInt(v.text, 10))) { set('tempRise', parseInt(v.text, 10) + ' C', lab.text + ' … ' + v.text); break; }
@@ -6678,6 +6685,17 @@ function readPlateText(r) {
       const whole = x => Math.abs(x - Math.round(x)) < 0.05, pct = Math.round(step / P * 1000) / 10;
       if (step > 0 && whole(up) && whole(down) && pct > 0)
         set('taps', Math.round(up) + ' x ' + pct + '% FCAN, ' + Math.round(down) + ' x ' + pct + '% FCBN', 'the tap table ' + vs.join(' '), 'worked out');
+    }
+    // a table rounded unevenly (Square D: 505 491 480 469 455 445 431, build 194): every
+    // tap within a quarter step of a whole number of 2.5 / 5 / 2 … % steps, none missing
+    if (!F.taps && vs.includes(P) && vs.length >= 3) for (const st of PLATE_TAP_STEPS) {
+      const n = vs.filter(v => v !== P).map(v => (v - P) / P * 100 / +st);
+      if (!n.every(x => Math.abs(x - Math.round(x)) <= 0.25)) continue;
+      const k = n.map(Math.round), ups = k.filter(x => x > 0), downs = k.filter(x => x < 0).map(x => -x);
+      const run = a => a.length === new Set(a).size && a.every(x => x >= 1 && x <= a.length);
+      if (!run(ups) || !run(downs) || !(ups.length + downs.length)) continue;
+      set('taps', ups.length + ' x ' + st + '% FCAN, ' + downs.length + ' x ' + st + '% FCBN', 'the tap table ' + vs.join(' '), 'worked out');
+      break;
     }
   }
   // Connection, worked out: DELTA / WYE words, a "Y" secondary, or a three-phase
@@ -16872,7 +16890,28 @@ function sideDeviceId(deviceId, side) {
   return ids.length === 2 ? ids[side === 'out' ? 1 : 0] : String(deviceId || '');
 }
 const LINK_VALVE_WORDS = { in: 'In valve', out: 'Out valve' };
-const LINK_VALVE_SUFFIX_RE = / \u2014 (In|Out) valve$/;
+const LINK_VALVE_SUFFIX_RE = / \u2014 (?:(?:In|Out) valve|(?:valve|device) \d+)$/;
+// One unit of a row of several that is no In/Out pair (build 195, wilkins 2026-12-18:
+// linking to an "MPS" gate valve row of 2, "1 normally open and 1 normally closed",
+// "doesnt ask me which valve to link to"). Before, the link was to the whole row and
+// loto-web paired a Quantity 1 row with its first valve, by order. The answer is the
+// row at Quantity 1 with that unit's own tag, valve state and Lock Open, and
+// linkedTo.valve its number (1 = the first); the sheet's Linked To ends
+// "… — valve 2" ("… — device 2" on a row that is no valve), which loto-web reads
+// (EnergySource.link_unit: that unit's mark and ID).
+function linkUnitCount(src) {
+  const n = sourceQty(src);
+  return n >= 2 && !isInOutPair(src) ? n : 0;
+}
+function linkUnitWord(src) {
+  return sourceOffersValveState(src) || isValveDevice(src && src.deviceType) ? 'valve' : 'device';
+}
+// One unit's Device ID: its own of a per-unit list as long as the row ("V-1; V-2"),
+// else the row's as it is
+function unitDeviceIdOf(deviceId, n, k) {
+  const ids = splitUnitIds(deviceId).map(x => x.trim()).filter(Boolean);
+  return ids.length === n && ids[k] ? ids[k] : String(deviceId || '');
+}
 // A one-valve link follows its row (review): an edit to the row's energy or
 // count names the valve again from its side ("CHW In" at Quantity 1 = the In
 // valve), or makes it a link to the whole source once the row is no side.
@@ -16882,6 +16921,27 @@ const LINK_VALVE_SUFFIX_RE = / \u2014 (In|Out) valve$/;
 function settleLinkedValve(src) {
   const lt = src && src.linkedTo;
   if (!lt || !lt.valve) return;
+  // a numbered unit (build 195) stays while the row is one device; at a count of
+  // 2 or more the link is to the whole row again, with the row's tag if it had
+  // the unit's copied
+  if (typeof lt.valve === 'number') {
+    if (sourceQty(src) === 1) return;
+    const target = linkTargetSource(lt), k = lt.valve - 1;
+    delete lt.valve;
+    lt.sourceLabel = String(lt.sourceLabel || '').replace(LINK_VALVE_SUFFIX_RE, '');
+    const theirs = target ? String(target.deviceId || '').trim() : '';
+    if (theirs && String(src.deviceId || '').trim() === unitDeviceIdOf(theirs, sourceQty(target), k)) src.deviceId = theirs;
+    // …and the one valve's state and Lock Open the link copied are no longer every
+    // valve's (review: valve 2's Normally Closed went to both)
+    if (target) {
+      const ts = unitValveStatesOf(target)[k] || 'normal', tl = !!unitLockOpenOf(target)[k];
+      const st = unitValveStatesOf(src), lo = unitLockOpenOf(src);
+      if ((ts !== 'normal' || tl) && st.every(x => x === ts) && lo.every(x => x === tl)) {
+        src.valveState = 'normal'; delete src.unitValveStates; delete src.lockOpen; delete src.unitLockOpen;
+      }
+    }
+    return;
+  }
   const was = lt.valve;
   const m = sourceQty(src) === 1 ? / (In|Out)$/.exec(String(src.energySource || '')) : null;
   const base = String(lt.sourceLabel || '').replace(LINK_VALVE_SUFFIX_RE, '');
@@ -16986,6 +17046,37 @@ async function applyLink(equipIndex, sourceIndex) {
     if (v !== 'both') { valve = v; label += ' \u2014 ' + LINK_VALVE_WORDS[v]; }
   }
 
+  // One unit of a row of several that is no In/Out pair (build 195): which one?
+  let unitNo = 0, allUnits = false;
+  const nUnits = sides ? 0 : linkUnitCount(src);
+  if (nUnits) {
+    const word = linkUnitWord(src);
+    const states = sourceOffersValveState(src) ? unitValveStatesOf(src) : null;
+    const lockOpen = sourceOffersLockOpen(src) ? unitLockOpenOf(src) : null;
+    const tagOf = k => unitDeviceIdOf(src.deviceId, nUnits, k);
+    const choices = [{ value: 'all', label: (nUnits === 2 ? 'Both ' : 'All ' + nUnits + ' ') + word + 's', primary: true }];
+    for (let k = 0; k < nUnits; k++) {
+      const bits = [];
+      if (String(src.deviceId || '').trim() && tagOf(k) !== String(src.deviceId || '')) bits.push(tagOf(k));
+      if (states) bits.push(states[k] === 'normally_closed' ? 'Normally Closed' : 'Normal');
+      if (lockOpen && lockOpen[k]) bits.push('locked open');
+      choices.push({ value: 'u' + (k + 1), label: word.charAt(0).toUpperCase() + word.slice(1) + ' ' + (k + 1) + (bits.length ? ' (' + bits.join(', ') + ')' : '') });
+    }
+    choices.push({ value: 'cancel', label: 'Cancel' });
+    const v = await askChoice({ id: 'link-unit', defaultValue: 'cancel',
+      title: html`${entry.equipName || 'That unit'}'s ${src.energySource || 'source'} has ${nUnits} ${word}s`,
+      html: html`Which does this source share? A ${word} picked here makes this row that one ${word}: its own tag${states ? ', valve state' : ''} and mark go to loto-web.`,
+      choices });
+    if (!/^(all|u\d+)$/.test(String(v || ''))) return;   // the list stays open
+    if (session !== formSession || pendingLinkSourceIndex !== linkIndex || sources[linkIndex] !== linkRow) { closeLinkDialog(); return; }
+    const nowEntry = savedEquipment.find(e => sameEntryId(e.id, entry.id));
+    const nowSrc = nowEntry && (entrySourceById(nowEntry, src.sourceId) || (nowEntry.sources || [])[sourceIndex]);
+    if (!nowSrc || linkUnitCount(nowSrc) !== nUnits) { closeLinkDialog(); showToast('That unit changed while the question was open \u2014 link it again', true); return; }
+    entry = nowEntry; src = nowSrc; sourceIndex = entry.sources.indexOf(src);
+    if (v !== 'all') { unitNo = +String(v).slice(1); label += ' \u2014 ' + word + ' ' + unitNo; }
+    else allUnits = true;
+  }
+
   // build 192 review: the photo must be able to leave the row before anything changes
   // (a write started, or the extra photos filled, while a question was open)
   if (photoToMisc) {
@@ -17015,6 +17106,9 @@ async function applyLink(equipIndex, sourceIndex) {
   // within one pair). A value the new target lacks stays.
   const prevTarget = mine.linkedTo ? linkTargetSource(mine.linkedTo) : null;
   const prev = (prevTarget && prevTarget !== src && !(prevTarget.sourceId && prevTarget.sourceId === src.sourceId)) ? prevTarget : null;
+  // the valve state an earlier link to one unit copied (build 195), which a re-link replaces
+  const prevUnitNo = mine.linkedTo && typeof mine.linkedTo.valve === 'number' && prevTarget ? mine.linkedTo.valve : 0;
+  const prevUnit = prevUnitNo ? { state: unitValveStatesOf(prevTarget)[prevUnitNo - 1] || 'normal', lock: !!unitLockOpenOf(prevTarget)[prevUnitNo - 1] } : null;
   // A pair's answer sets the row (build 151): one valve is its side, Quantity
   // 1, with that valve's own tag; both is the pair, Quantity 2
   if (sides) {
@@ -17027,8 +17121,19 @@ async function applyLink(equipIndex, sourceIndex) {
     const copied = !own || copiedFromValue(own, theirs) || (!!prev && copiedFromValue(own, prev.deviceId));
     if (theirs && copied) mine.deviceId = valve ? sideDeviceId(theirs, valve) : theirs;
   }
+  // One unit by number (build 195): the row is that one device, with its own tag
+  // (a tag the tech typed stays; one an earlier link copied follows)
+  // …and Both / All is the whole row: its count and its whole tag list (review: a
+  // row re-linked from valve 2 to Both stayed Quantity 1 with V-2)
+  if (unitNo || allUnits) {
+    mine.quantity = unitNo ? 1 : nUnits;
+    const own = String(mine.deviceId || '').trim(), theirs = String(src.deviceId || '').trim();
+    const copied = !own || copiedFromValue(own, theirs) || (!!prev && copiedFromValue(own, prev.deviceId));
+    if (theirs && copied) mine.deviceId = unitNo ? unitDeviceIdOf(theirs, nUnits, unitNo - 1) : theirs;
+  }
   if (prev) for (const f of LINK_FILL_FIELDS) {
-    if (sides && (f === 'energySource' || f === 'deviceId')) continue;   // set above
+    if ((sides || unitNo) && f === 'deviceId') continue;   // set above
+    if (sides && f === 'energySource') continue;   // set above
     if (src[f] && copiedFromValue(mine[f], prev[f]) && !copiedFromValue(mine[f], src[f])) mine[f] = '';
   }
   const tookEnergy = sides ? mine.energySource !== energyBefore : (!mine.energySource && !!src.energySource);
@@ -17038,15 +17143,35 @@ async function applyLink(equipIndex, sourceIndex) {
   // …and the SAME point has the same device count (build 94): "HHW In/Out"
   // taken without its 2 exported as ×1, and loto-web made one water-out point
   // with no In valve.
-  if (!sides && tookEnergy && (parseInt(src.quantity, 10) || 1) !== (parseInt(mine.quantity, 10) || 1)) {
+  if (!sides && !unitNo && tookEnergy && (parseInt(src.quantity, 10) || 1) !== (parseInt(mine.quantity, 10) || 1)) {
     mine.quantity = parseInt(src.quantity, 10) || 1;
   }
   const drainNotes = tookEnergy ? settleSourceChange(mine, energyBefore, photos, 'source_' + pendingLinkSourceIndex) : [];   // build 123 review
   const valveNote = settleValveUnits(mine);   // the target's count: each valve's answer follows it (build 146 review)
   if (valveNote) drainNotes.push(valveNote);
+  // …and one unit's own valve state and Lock Open (build 195: the normally closed
+  // valve of the two). A state the tech set that differs stays, and is named.
+  // Both / All: a valve state an earlier link to one unit copied goes (review)
+  if (allUnits && prevUnit) {
+    const mineState = rowValveState(mine), mineLock = unitLockOpenOf(mine)[0];
+    if (mineState === prevUnit.state && mineLock === prevUnit.lock && (mineState !== 'normal' || mineLock)) {
+      mine.valveState = 'normal'; delete mine.unitValveStates; delete mine.lockOpen; delete mine.unitLockOpen;
+    }
+  }
+  if (unitNo && sourceOffersValveState(src) && sourceOffersValveState(mine)) {
+    const theirState = unitValveStatesOf(src)[unitNo - 1], theirLock = unitLockOpenOf(src)[unitNo - 1];
+    const mineState = rowValveState(mine), mineLock = unitLockOpenOf(mine)[0];
+    if ((mineState === 'normal' && !mineLock) || (mineState === theirState && mineLock === theirLock)
+        || (prevUnit && mineState === prevUnit.state && mineLock === prevUnit.lock)) {
+      mine.valveState = theirState; delete mine.unitValveStates; delete mine.unitLockOpen;
+      if (theirLock && sourceOffersLockOpen(mine)) mine.lockOpen = true; else delete mine.lockOpen;
+    } else {
+      drainNotes.push('Its own valve state (' + (mineState === 'normally_closed' ? 'Normally Closed' : 'Normal') + (mineLock ? ', locked open' : '') + ') differs from ' + (entry.equipName || 'that unit') + '\u2019s ' + linkUnitWord(src) + ' ' + unitNo + ' (' + (theirState === 'normally_closed' ? 'Normally Closed' : 'Normal') + (theirLock ? ', locked open' : '') + '): check it');
+    }
+  }
   if (magnitudeBefore) drainNotes.push('Its typed ' + magnitudeBefore + ' isn\u2019t sent while it is linked: the linked row\u2019s value prints');
   if (roomBefore) drainNotes.push('Its room ' + roomBefore + ' isn\u2019t sent while it is linked: the linked row\u2019s tag is used');
-  const tookTag = takeLinkedExistingTag(mine, src, sides ? (valve || 'both') : '', prev);   // build 163
+  const tookTag = takeLinkedExistingTag(mine, src, sides ? (valve || 'both') : (unitNo || ''), prev);   // build 163 (195: one unit by number)
   const marksCleared = reconcileSourceMarks(pendingLinkSourceIndex, true);
   mine.userEdited = true;
   sources[pendingLinkSourceIndex].linkedTo = {
@@ -17060,6 +17185,7 @@ async function applyLink(equipIndex, sourceIndex) {
     sourceId: src.sourceId || '',
   };
   if (valve) sources[pendingLinkSourceIndex].linkedTo.valve = valve;   // 'in' | 'out' (build 151); none = the whole source
+  else if (unitNo) sources[pendingLinkSourceIndex].linkedTo.valve = unitNo;   // 1, 2, … one unit of a row of several (build 195)
   // The source's own photo is never deleted (build 89: deleting it as "redundant" lost it,
   // when loto-web didn't read the link). Since build 192 a linked row's own photo, the
   // tech saying it is the same device, goes to the unit's extra photos.
@@ -17079,7 +17205,7 @@ async function applyLink(equipIndex, sourceIndex) {
     return j < 0 ? '' : c.e.tag + ' is also on source #' + (j + 1) + ' of this unit';
   }).filter(Boolean);
   const tagWarn = (tookTag.clash ? ['its existing LOTO tag differs from ' + (entry.equipName || 'that unit') + '\u2019s'] : []).concat(twin);
-  showToast(`Linked to ${entry.equipName}` + (valve ? ' \u2014 ' + LINK_VALVE_WORDS[valve] + ' (' + mine.energySource + ')' : '') + (tagText ? ' \u2014 existing LOTO tag: ' + tagText : '') + (tagWarn.length ? ' \u2014 ' + tagWarn.join('; ') + ': check the tags' : '') + (marksCleared && !photoMoved ? ' \u2014 ' + MARKS_CLEARED_NOTE : '') + noteClause(drainNotes),
+  showToast(`Linked to ${entry.equipName}` + (valve ? ' \u2014 ' + LINK_VALVE_WORDS[valve] + ' (' + mine.energySource + ')' : '') + (unitNo ? ' \u2014 ' + linkUnitWord(src) + ' ' + unitNo + (mine.deviceId ? ' (' + mine.deviceId + ')' : '') : '') + (tagText ? ' \u2014 existing LOTO tag: ' + tagText : '') + (tagWarn.length ? ' \u2014 ' + tagWarn.join('; ') + ': check the tags' : '') + (marksCleared && !photoMoved ? ' \u2014 ' + MARKS_CLEARED_NOTE : '') + noteClause(drainNotes),
     marksCleared || drainNotes.length > 0 || tagWarn.length > 0);
 }
 
@@ -17113,7 +17239,9 @@ function takeLinkedExistingTag(mine, target, side, prev) {
   const theirs = existingTagsForJson(target);   // the target's printed units, cleaned
   const old = prev ? existingTagsForJson(prev).filter(Boolean) : [];
   if (!theirs.some(Boolean) && !old.length) return { copied, clash };
-  const want = (side === 'in' || side === 'out') ? [theirs[side === 'out' ? 1 : 0] || null] : theirs.slice(0, valveMarkSlots(mine));
+  const want = (side === 'in' || side === 'out') ? [theirs[side === 'out' ? 1 : 0] || null]
+    : typeof side === 'number' ? [theirs[side - 1] || null]   // one unit by number (build 195)
+    : theirs.slice(0, valveMarkSlots(mine));
   const own = existingTagEntries(mine);
   const earlierCopy = cur => (side && theirs.some(t => sameExistingTagAnswer(cur, t))) || old.some(t => sameExistingTagAnswer(cur, t));
   for (let k = 0; k < Math.max(want.length, own.length); k++) {
