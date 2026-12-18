@@ -235,6 +235,7 @@
 //   T564      build 193: one tab per building, .csv, Space ID; refused without a Building column or rooms; building lists with Rooms / Space stay so
 //   T565      build 193: beside a Building menu (not on it, "as the Building menu"); earlier room lists kept, Remove list takes both, put back
 //   T566      build 193: the Device Room box suggests the rooms of the building typed there
+//   T567      build 194 (wilkins 2026-12-18): the plate reader on a Square D plate — "RISE: 115 °C" (label first) and an unevenly rounded tap table
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -11592,18 +11593,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 193 (was build 122\'s): APP_BUILD and the header label say 193, the service worker\'s cache is loto-collector-v7.187, Xcode\'s CURRENT_PROJECT_VERSION is 193 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 194 (was build 122\'s): APP_BUILD and the header label say 194, the service worker\'s cache is loto-collector-v7.188, Xcode\'s CURRENT_PROJECT_VERSION is 194 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 193 && !!label && +label[1] === 193, 'the build');
+    want(APP_BUILD === 194 && !!label && +label[1] === 194, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.187', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.188', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 193;,CURRENT_PROJECT_VERSION = 193;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 194;,CURRENT_PROJECT_VERSION = 194;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -21030,6 +21031,35 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+  // T567 — a Square D plate: the rise after its label, a rounded tap table (build 194)
+  async function t567_squareDPlate() {
+    const N = 'T567 build 194 (wilkins 2026-12-18: "not detecting the temperature rise, although it is clearly on the equipment"): on Apple Vision\'s reads of a Square D EX45T3HFCU plate (Palo Alto PA-LOTO-446), the reader finds the temperature rise printed label first — "RISE: 115 ° C" read as one line — as 115 C, ticked, never the 220 °C insulation class or the 40 °C ambient beside it; it counts the tap table Square D rounds unevenly (505 491 480 469 455 445 431) as 2 x 2.5% FCAN, 4 x 2.5% FCBN, unticked to check; and the other fields as before (45 kVA, 480, 208Y/120, Delta-Wye, 3.77). On their own: a rise after its label on any line, a rise off the standard list never taken, and a rounded table with a row missing left blank';
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    let fx = null;
+    try { const r = await fetch('/tests/contract/plate-ocr-2026-12-18.json?v=' + Date.now()); if (r.ok) fx = await r.json(); } catch (e) {}
+    if (!fx) { record(N, inApp184(), inApp184() ? 'skipped inside the iOS app (the fixture is not bundled)' : 'FAILED: tests/contract/plate-ocr-2026-12-18.json not served'); return; }
+    const p = fx.plates[0];
+    const found = combinePlateReads(readPlateText(p.taken), Math.abs(plateSlant(p.taken)) > 0.01 ? readPlateText(p.level) : null);
+    got.found = Object.fromEntries(PLATE_FIELDS.filter(([k]) => found[k]).map(([k]) => [k, found[k].value + (found[k].check ? ' (check)' : '')]));
+    PLATE_FIELDS.forEach(([k]) => {
+      const w = p.truth[k] == null ? '' : String(p.truth[k]);
+      want((found[k] ? found[k].value : '') === w, k + ' ' + (found[k] ? found[k].value : 'blank') + ' (want ' + (w || 'blank') + ')');
+    });
+    want(found.tempRise && !found.tempRise.check && /RISE/i.test(found.tempRise.from), 'the rise ticked, from the RISE line');
+    want(found.taps && /tap table/.test(found.taps.check || ''), 'the taps unticked to check the count');
+    const one = (lines) => readPlateText({ W: 1000, H: 1000, blocks: lines.map((t, i) => ({ text: t, x: 0.1, y: 0.9 - i * 0.05, h: 0.03, w: 0.5, tlx: 0.1, tly: 0.915 - i * 0.05, trx: 0.6, try: 0.915 - i * 0.05 })) });
+    const v = (lines, k) => { const f = one(lines)[k]; return f ? f.value : '-'; };
+    got.shapes = [v(['INS CLASS : 220 ° C', 'RISE: 115 ° C', 'AMB: 40 ° C'], 'tempRise'), v(['INS CLASS: 220°C RISE: 150°C'], 'tempRise'), v(['TEMP RISE 80 C'], 'tempRise'),
+      v(['RISE: 220 °C'], 'tempRise'), v(['150°C RISE 220°C INS'], 'tempRise')];
+    want(got.shapes.join() === '115 C,150 C,80 C,-,150 C', 'rise shapes: ' + got.shapes.join());
+    const tbl = rows => v(['PRI VOLTS 480 DELTA'].concat(rows), 'taps');
+    got.tables = [tbl(['505', '491', '480', '469', '455', '445', '431']), tbl(['505', '491', '480', '455', '445', '431']), tbl(['504', '492', '480', '468', '456', '444', '432']), tbl(['520', '480', '447'])];
+    want(got.tables[0] === '2 x 2.5% FCAN, 4 x 2.5% FCBN' && got.tables[1] === '-' && got.tables[2] === '2 x 2.5% FCAN, 4 x 2.5% FCBN' && got.tables[3] === '-',
+      'tap tables (rounded; a row missing; even; no whole steps): ' + got.tables.join(' | '));
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
   // T543 — Read the data plate, end to end
   async function t543_readTheDataPlate() {
     const N = 'T543 build 184: Read the data plate reads the Data Plate photo twice (as taken, and turned level when tilted), shows "Found on the data plate" — each value with where it came from, ticked unless the reads disagree or it would replace a value the tech typed (the prompts\' own values are replaced), a plate Primary V checked against the primary feed — and fills only the ticked boxes (a Temp rise off the list goes in as Other); with no Data Plate photo it opens the camera and reads that photo once saved; a form changed while it reads gets nothing; in the web app it says it works in the iPad app';
@@ -22900,7 +22930,8 @@
     t547_xfmrPhotoListMarks, t548_sceneLifeCycle,
     t549_drawingRegisterImport, t550_transformerFromDrawings, t551_atsFromDrawings, t552_drawingCheckExport,
     t553_drawingWhatsLeft, t554_drawingLinkedNext, t555_drawingOfficeList, t556_drawingStartGuards, t557_theRoomBoxIsTidied, t558_aRoomKnownInAnotherBuilding, t559_aLinkedRowAndItsPhoto, t560_noLinkOnRowsNumberedWithTheirUnit, t561_aLinkedRowsPhotoReviewCases,
-    t562_roomsImportedWithTheirBuildings, t563_theRoomBoxOffersTheBuildingsRooms, t564_roomListLayoutsAndRefusals, t565_roomsBesideABuildingMenuWriteOnce, t566_theDeviceRoomBoxOffersRooms];
+    t562_roomsImportedWithTheirBuildings, t563_theRoomBoxOffersTheBuildingsRooms, t564_roomListLayoutsAndRefusals, t565_roomsBesideABuildingMenuWriteOnce, t566_theDeviceRoomBoxOffersRooms,
+    t567_squareDPlate];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the

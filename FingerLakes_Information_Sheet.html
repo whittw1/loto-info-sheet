@@ -610,7 +610,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b193</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b194</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -1371,7 +1371,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 193;
+const APP_BUILD = 194;
 
 // ============================================================================
 // DATA
@@ -6517,8 +6517,10 @@ function xfmrPhotoMark(n) {
 // are gone; one "Read the data plate" reads the Data Plate photo with the iPad's
 // own text recognition (Apple Vision, on the device — no signal needed) and SORTS
 // the text into the fields: the number after KVA, the HV/PRI and LV/SEC voltages,
-// %Z / IMP / IZ, the °C before RISE (never the insulation class), the K-Factor,
-// the taps ("+2x2.5% -4x2.5%", or counted from a tap-voltage table), and the
+// %Z / IMP / IZ, the °C before RISE or after it ("RISE: 115 °C", Square D, build 194;
+// never the insulation class), the K-Factor,
+// the taps ("+2x2.5% -4x2.5%", or counted from a tap-voltage table, evenly
+// stepped or, since build 194, rounded as Square D prints it), and the
 // Connection worked out (DELTA, a "Y" secondary, or a three-phase 208/120 with
 // no H0 terminal). Tested 2026-12-14 on five real plates (Palo Alto QL13B and
 // NL03B, Eaton; Atlanta NX-AG-6, EX-AB-1, NX-AB-1, Powersmiths) and 30 worse
@@ -6658,6 +6660,11 @@ function readPlateText(r) {
     const m = /(\d{2,3})\s*°?\s*C\s*RISE/i.exec(b.text);
     if (m && PLATE_RISES.includes(+m[1])) { set('tempRise', m[1] + ' C', b.text); break; }
   }
+  // the °C after a RISE label on the same line: "RISE: 115 ° C" (Square D, build 194)
+  if (!F.tempRise) for (const b of L) {
+    const m = /\bRISE\b\s*[:=.]?\s*(\d{2,3})\s*°?\s*C\b/i.exec(b.text);
+    if (m && PLATE_RISES.includes(+m[1])) { set('tempRise', m[1] + ' C', b.text); break; }
+  }
   if (!F.tempRise) for (const lab of L.filter(b => /\bRISE\b/i.test(b.text))) {
     const v = plateOnRow(L, lab, t => /^(\d{2,3})\s*°?\s*C$/i.test(t.replace(/\s+/g, ' ')));
     if (v && PLATE_RISES.includes(parseInt(v.text, 10))) { set('tempRise', parseInt(v.text, 10) + ' C', lab.text + ' … ' + v.text); break; }
@@ -6678,6 +6685,17 @@ function readPlateText(r) {
       const whole = x => Math.abs(x - Math.round(x)) < 0.05, pct = Math.round(step / P * 1000) / 10;
       if (step > 0 && whole(up) && whole(down) && pct > 0)
         set('taps', Math.round(up) + ' x ' + pct + '% FCAN, ' + Math.round(down) + ' x ' + pct + '% FCBN', 'the tap table ' + vs.join(' '), 'worked out');
+    }
+    // a table rounded unevenly (Square D: 505 491 480 469 455 445 431, build 194): every
+    // tap within a quarter step of a whole number of 2.5 / 5 / 2 … % steps, none missing
+    if (!F.taps && vs.includes(P) && vs.length >= 3) for (const st of PLATE_TAP_STEPS) {
+      const n = vs.filter(v => v !== P).map(v => (v - P) / P * 100 / +st);
+      if (!n.every(x => Math.abs(x - Math.round(x)) <= 0.25)) continue;
+      const k = n.map(Math.round), ups = k.filter(x => x > 0), downs = k.filter(x => x < 0).map(x => -x);
+      const run = a => a.length === new Set(a).size && a.every(x => x >= 1 && x <= a.length);
+      if (!run(ups) || !run(downs) || !(ups.length + downs.length)) continue;
+      set('taps', ups.length + ' x ' + st + '% FCAN, ' + downs.length + ' x ' + st + '% FCBN', 'the tap table ' + vs.join(' '), 'worked out');
+      break;
     }
   }
   // Connection, worked out: DELTA / WYE words, a "Y" secondary, or a three-phase
