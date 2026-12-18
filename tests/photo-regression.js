@@ -236,6 +236,7 @@
 //   T565      build 193: beside a Building menu (not on it, "as the Building menu"); earlier room lists kept, Remove list takes both, put back
 //   T566      build 193: the Device Room box suggests the rooms of the building typed there
 //   T567      build 194 (wilkins 2026-12-18): the plate reader on a Square D plate — "RISE: 115 °C" (label first) and an unevenly rounded tap table
+//   T568      build 195 (wilkins 2026-12-18): a link to a row of several valves (no In/Out pair) asks which one; one valve is the row at Quantity 1 with its tag, state and Lock Open, "… — valve 2"
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -9091,7 +9092,8 @@
       let row = 0;
       const link = async (ei, si, answer) => {
         const msgs = await withToasts(async () => {
-          await withDialogs({ choice: { 'link-valve': answer || 'cancel' } }, async () => { showLinkDialog(row); await applyLink(ei, si); });
+          // build 195: a row of 2 that is no pair asks which one; unit 1 here, as linked by order before
+          await withDialogs({ choice: { 'link-valve': answer || 'cancel', 'link-unit': answer || 'u1' } }, async () => { showLinkDialog(row); await applyLink(ei, si); });
         });
         closeLinkDialog();
         const s = sources[row];
@@ -9110,7 +9112,7 @@
       const lt = sources[1].linkedTo || {};
       got.flip = [lt.valve, / — In valve$/.test(lt.sourceLabel || ''), sources[1].deviceId, JSON.stringify(sources[1].existingTag || null)].join(' | ');
       want(got.flip === 'in | true | V-1 | [{"tag":"W-1"}]', 'the side picked from the list: ' + got.flip);
-      // 4. a Qty 1 row of its own linked to a Qty 2 source: unit 1's tag only
+      // 4. a Qty 1 row of its own linked to unit 1 of a Qty 2 source (asked since build 195): unit 1's tag only
       addSource(); row = 2; handleEnergySourceChange(2, 'Electrical 480V'); got.qty = await link(0, 2);
       want(got.qty.qty === 1 && got.qty.tag === '[{"tag":"E-1"}]', 'Qty 1 to Qty 2: ' + JSON.stringify(got.qty));
       // 5. a copied tag another row of this unit wears
@@ -11593,18 +11595,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 194 (was build 122\'s): APP_BUILD and the header label say 194, the service worker\'s cache is loto-collector-v7.188, Xcode\'s CURRENT_PROJECT_VERSION is 194 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 195 (was build 122\'s): APP_BUILD and the header label say 195, the service worker\'s cache is loto-collector-v7.189, Xcode\'s CURRENT_PROJECT_VERSION is 195 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 194 && !!label && +label[1] === 194, 'the build');
+    want(APP_BUILD === 195 && !!label && +label[1] === 195, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.188', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.189', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 194;,CURRENT_PROJECT_VERSION = 194;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 195;,CURRENT_PROJECT_VERSION = 195;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -21031,6 +21033,103 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+  // T568 — a link to a row of several valves asks which one (build 195)
+  async function t568_aLinkToARowOfSeveralValvesAsksWhichOne() {
+    const N = 'T568 build 195 (wilkins 2026-12-18: linking to another unit\'s MPS gate valves x2, "1 normally open and 1 normally closed", "doesnt ask me which valve to link to"): a link to a row of 2 or more that is no In/Out pair asks Both / Valve 1 / Valve 2 (each with its tag and valve state); a valve makes the row that one valve — Quantity 1, its own tag of "V-1; V-2", its valve state and Lock Open — with linkedTo.valve the number and the label "… — valve 2"; Both is the whole row as before; Cancel keeps the list open and links nothing; a re-link moves the copied tag and state; a typed tag and the tech\'s own different state stay (named); a count of 2 again, or Both, makes it the whole row (Quantity 2, the whole tag list, the one valve\'s copied state gone); a row of breakers says "device"; an In/Out pair still asks In / Out; entries.json and the sheet\'s Linked To carry it';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const P = mkEntry('HX-568', { sources: [
+      Object.assign(mkSrc('MPS'), { sourceId: genUuid(), deviceType: 'Gate Valve', deviceId: 'V-1; V-2', quantity: 2, verification: 'Gauge',
+        valveState: 'mixed', unitValveStates: ['normal', 'normally_closed'], unitLockOpen: [false, true] }),
+      Object.assign(mkSrc('Electrical 208V'), { sourceId: genUuid(), deviceType: 'Breaker', deviceId: 'CB-1; CB-2', quantity: 2 }),
+      Object.assign(mkSrc('CHW In/Out'), { sourceId: genUuid(), deviceType: 'Ball Valve', deviceId: 'W-1; W-2', quantity: 2 })] });
+    savedEquipment = [P]; saveAll();
+    fillFormNoSources('AHU-568'); for (let i = 0; i < 8; i++) addSource();
+    const asked = [], offered = {};
+    const link = async (row, target, answer) => {
+      await withDialogs({ confirm: true, choice: (o) => {
+        asked.push(o.id);
+        if (o.id === 'link-unit') { offered[target] = o.choices.map(c => c.label); return answer; }
+        if (o.id === 'link-valve') return answer;
+        return 'cancel';
+      } }, async () => { showLinkDialog(row); showLinkSourcePicker(0); await applyLink(0, target); });
+      const r = sources[row];
+      return [r.energySource, sourceQty(r), r.deviceId || '-', rowValveState(r), unitLockOpenOf(r)[0] ? 'LO' : '-',
+        (r.linkedTo && r.linkedTo.valve) || '-', (r.linkedTo && r.linkedTo.sourceLabel) || '-'].join(' | ');
+    };
+    got.v2 = await link(0, 0, 'u2');
+    want(got.v2 === 'MPS | 1 | V-2 | normally_closed | LO | 2 | MPS — Gate Valve — (V-1; V-2) — valve 2', 'valve 2: ' + got.v2);
+    want(JSON.stringify(offered[0]) === JSON.stringify(['Both valves', 'Valve 1 (V-1, Normal)', 'Valve 2 (V-2, Normally Closed, locked open)', 'Cancel']), 'offered ' + JSON.stringify(offered[0]));
+    got.v1 = await link(1, 0, 'u1');
+    want(got.v1 === 'MPS | 1 | V-1 | normal | - | 1 | MPS — Gate Valve — (V-1; V-2) — valve 1', 'valve 1: ' + got.v1);
+    got.all = await link(2, 0, 'all');
+    want(/^MPS \| 2 \| V-1; V-2 \| .* \| - \| MPS — Gate Valve — \(V-1; V-2\)$/.test(got.all), 'both: ' + got.all);
+    asked.length = 0;
+    got.cancel = await link(3, 0, 'cancel');
+    got.cancelOpen = !!document.getElementById('linkDialogOverlay');
+    want(got.cancel === ' | 1 | - | normal | - | - | -' && got.cancelOpen && asked.join() === 'link-unit', 'Cancel: ' + got.cancel + ' open=' + got.cancelOpen + ' ' + asked.join());
+    closeLinkDialog();
+    // re-link: valve 2 -> valve 1 moves the copied tag and the copied state
+    got.relink = await link(0, 0, 'u1');
+    want(got.relink === 'MPS | 1 | V-1 | normal | - | 1 | MPS — Gate Valve — (V-1; V-2) — valve 1', 're-link ' + got.relink);
+    // a typed tag stays; the tech's own different state stays, named
+    got.relink2 = await link(0, 0, 'u2');
+    sources[0].deviceId = 'MY-TAG';
+    got.typed = await link(0, 0, 'u1');
+    want(/^MPS \| 1 \| MY-TAG \| normal \| - \| 1 \|/.test(got.typed), 'typed tag ' + got.typed);
+    sources[4] = Object.assign(sources[4], { energySource: 'MPS', deviceType: 'Gate Valve', valveState: 'normally_closed' });
+    let toast = '';
+    const oldToast = window.showToast; window.showToast = (m) => { toast = String(m); };
+    try { got.ownState = await link(4, 0, 'u1'); } finally { window.showToast = oldToast; }
+    want(/^MPS \| 1 \| V-1 \| normally_closed \| - \| 1 \|/.test(got.ownState) && /differs from HX-568.s valve 1 \(Normal\)/.test(toast), 'own state ' + got.ownState + ' :: ' + toast);
+    // a count of 2 again: the whole row
+    updateSource(1, 'quantity', 2);
+    got.qty2 = [(sources[1].linkedTo.valve) || '-', sources[1].linkedTo.sourceLabel, sources[1].deviceId].join(' | ');
+    want(got.qty2 === '- | MPS — Gate Valve — (V-1; V-2) | V-1; V-2', 'count 2 ' + got.qty2);
+    updateSource(1, 'quantity', 1);
+    got.qty1 = await link(1, 0, 'u2');
+    // review: Both after valve 2 is the whole row — Quantity 2, the whole tag list, valve 2's copied state gone
+    got.bothAfter = await link(1, 0, 'all');
+    want(got.bothAfter === 'MPS | 2 | V-1; V-2 | normal | - | - | MPS — Gate Valve — (V-1; V-2)', 'Both after valve 2 ' + got.bothAfter);
+    // review: a count of 2 after valve 2 drops the copied Normally Closed / Lock Open too
+    await link(1, 0, 'u2');
+    updateSource(1, 'quantity', 2);
+    got.qty2b = [sourceQty(sources[1]), sources[1].deviceId, rowValveState(sources[1]), unitLockOpenOf(sources[1]).join()].join(' | ');
+    want(got.qty2b === '2 | V-1; V-2 | normal | false,false', 'count 2 after valve 2 ' + got.qty2b);
+    updateSource(1, 'quantity', 1);
+    got.qty1 = await link(1, 0, 'u2');
+    // a row of breakers: "device"
+    got.breaker = await link(5, 1, 'u2');
+    want(got.breaker === 'Electrical 208V | 1 | CB-2 | normal | - | 2 | Electrical 208V — Breaker — (CB-1; CB-2) — device 2', 'breaker ' + got.breaker);
+    want(offered[1] && offered[1][0] === 'Both devices' && offered[1][2] === 'Device 2 (CB-2)', 'breaker offered ' + JSON.stringify(offered[1]));
+    // an In/Out pair still asks In / Out, never the numbered question
+    asked.length = 0;
+    got.pair = await link(6, 2, 'out');
+    want(/^CHW Out \| 1 \| W-2 \|/.test(got.pair) && asked.join() === 'link-valve', 'pair ' + got.pair + ' ' + asked.join());
+    // a plain row of 1: nothing asked
+    P.sources.push(Object.assign(mkSrc('MPS'), { sourceId: genUuid(), deviceType: 'Gate Valve' })); saveAll();
+    asked.length = 0;
+    got.one = await link(7, 3, 'u1');
+    want(!asked.includes('link-unit') && /^MPS \| 1 \|/.test(got.one), 'a row of 1 ' + got.one + ' ' + asked.join());
+    // exported: entries.json linkedTo.valve 2, the sheet's Linked To "… — valve 2"
+    for (const k of [2, 3]) { sources[k].energySource = ''; delete sources[k].linkedTo; }
+    sources.splice(2, 2); sources.splice(5, 1); renderSources();
+    const A = saveEntry();
+    const { zip, confirms } = await runExport({ confirmResponse: true });
+    if (zip) {
+      const u = await unzipExport(zip.blob);
+      const je = jsonEntryFor(u.entriesJson, A);
+      got.json = je ? (je.sources || []).map(x => x.energySource + ' x' + x.quantity + ' ' + ((x.linkedTo && x.linkedTo.valve) || '-') + ' ' + (x.valveState || '-')).join(', ') : 'no entry';
+      want(/^MPS x1 1 normal, MPS x1 2 normally_closed, MPS x1 1 normally_closed, Electrical 208V x1 2 /.test(got.json), 'entries.json ' + got.json);
+      const xp = Object.keys(u.files).find(q => /Information_Sheet_.*\.xlsx$/.test(q));
+      const { row } = await sheetSourceRow(u.files[xp], 'AHU-568', 2);
+      got.sheet = row ? [row[0], row[3], row[12]].join(' / ') : 'none';
+      want(got.sheet === 'MPS / 1 / HX-568 / Source #1 (MPS — Gate Valve — (V-1; V-2) — valve 2)', 'sheet ' + got.sheet);
+    } else fails.push('no zip: ' + confirms.join(' | '));
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
   // T567 — a Square D plate: the rise after its label, a rounded tap table (build 194)
   async function t567_squareDPlate() {
     const N = 'T567 build 194 (wilkins 2026-12-18: "not detecting the temperature rise, although it is clearly on the equipment"): on Apple Vision\'s reads of a Square D EX45T3HFCU plate (Palo Alto PA-LOTO-446), the reader finds the temperature rise printed label first — "RISE: 115 ° C" read as one line — as 115 C, ticked, never the 220 °C insulation class or the 40 °C ambient beside it; it counts the tap table Square D rounds unevenly (505 491 480 469 455 445 431) as 2 x 2.5% FCAN, 4 x 2.5% FCBN, unticked to check; and the other fields as before (45 kVA, 480, 208Y/120, Delta-Wye, 3.77). On their own: a rise after its label on any line, a rise off the standard list never taken, and a rounded table with a row missing left blank';
@@ -22931,7 +23030,7 @@
     t549_drawingRegisterImport, t550_transformerFromDrawings, t551_atsFromDrawings, t552_drawingCheckExport,
     t553_drawingWhatsLeft, t554_drawingLinkedNext, t555_drawingOfficeList, t556_drawingStartGuards, t557_theRoomBoxIsTidied, t558_aRoomKnownInAnotherBuilding, t559_aLinkedRowAndItsPhoto, t560_noLinkOnRowsNumberedWithTheirUnit, t561_aLinkedRowsPhotoReviewCases,
     t562_roomsImportedWithTheirBuildings, t563_theRoomBoxOffersTheBuildingsRooms, t564_roomListLayoutsAndRefusals, t565_roomsBesideABuildingMenuWriteOnce, t566_theDeviceRoomBoxOffersRooms,
-    t567_squareDPlate];
+    t567_squareDPlate, t568_aLinkToARowOfSeveralValvesAsksWhichOne];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
