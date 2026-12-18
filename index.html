@@ -380,6 +380,10 @@ if ('serviceWorker' in navigator) {
   .src-room { margin-top: 8px; font-size: 13px; color: var(--text-dim); }
   .src-room-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; }
   .src-room-row input { flex: 1 1 4.5em; min-width: 4em; }
+  .src-room-hint { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: rgba(230,160,40,0.14); color: var(--text); font-size: 12px; }
+  .src-room-hint .btn { margin-left: 4px; }
+  .linked-note { font-size: 12px; color: var(--text); margin-top: 6px; }
+  .linked-note .btn { margin: 4px 4px 0 0; }
   .src-head-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .src-head-btns .src-move { background: var(--card); border: 1px solid var(--border); color: var(--text-dim); padding: 6px 10px; }
   .src-head-btns .src-move:disabled { color: #555; }
@@ -606,7 +610,7 @@ if ('serviceWorker' in navigator) {
 
 <div class="header">
   <div class="header-title">
-    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b191</span></h1>
+    <h1>VA LOTO Collector <span style="font-size:10px;font-weight:400;color:var(--text-dim);vertical-align:middle;">v7.0 &middot; b192</span></h1>
     <span class="header-badge" id="headerBadge" style="display:none;">0 saved</span>
     <span id="facilityBadge" onclick="showSettings()" style="display:none;font-size:11px;font-weight:600;margin-left:8px;padding:2px 8px;border-radius:10px;cursor:pointer;" title="Facility stamped on every entry & export. Tap to change.">&#127973;</span>
     <span id="autosaveStatus" style="font-size:11px;color:var(--text-dim);margin-left:10px;transition:color 0.4s;" title="This form autosaves as you type.">&#128190; Autosave ready</span>
@@ -1366,7 +1370,7 @@ function resetPhotoSettings() {
 // The build this page is (build 118): the export records it in manifest.json and
 // on every Information Sheet's Facility banner. The header label says the same
 // (tools/gen-app-lists.js reads that one), and the suite checks the two agree.
-const APP_BUILD = 191;
+const APP_BUILD = 192;
 
 // ============================================================================
 // DATA
@@ -4721,11 +4725,149 @@ function deviceRoomClean(text, max) {
 // location matching): case, spaces and - . / ignored, a leading "Building" / "Bldg"
 // dropped from the building, EXT = Exterior. A blank building is the unit's own
 // (`unitBuilding`): loto-web reads a room alone in the unit's building.
+// Build 192: a leading "Room" (not "Rooms") or "Rm" (not "RM1", a room's own code) is
+// not part of the room's name — loto-web's numbering_room.loose_room (2026-12-17).
+const ROOM_WORD_RE = /^\s*(?:room(?![a-z])|rm(?![a-z0-9]))/i;
+function roomFold(v) { return String(v || '').toLowerCase().replace(/[\s\-.\/\u2010-\u2015]+/g, ''); }
+function buildingKeyOf(building) { return roomFold(String(building || '').replace(/^\s*(?:building|bldg)\b\.?/i, '')); }
 function roomKeyOf(building, room, unitBuilding) {
-  const fold = v => String(v || '').toLowerCase().replace(/[\s\-.\/\u2010-\u2015]+/g, '');
   const b = String(building || '').trim() || String(unitBuilding || '');
-  const r = fold(room);
-  return fold(b.replace(/^\s*(?:building|bldg)\b\.?/i, '')) + '|' + (r === 'ext' ? 'exterior' : r);
+  const r = roomFold(String(room || '').replace(ROOM_WORD_RE, '')) || roomFold(room);
+  return buildingKeyOf(b) + '|' + (r === 'ext' ? 'exterior' : r);
+}
+// -- Build 192: the room box tidied, and a room the iPad knows in another building --
+// loto-web's 12/14–12/15 Palo Alto pulls: a breaker's room typed as "Building 105 Room
+// 1B-165" (the building in the room box) was numbered in a room of its own, and one
+// left in the unit's building (the box's prefill, Building 106) when 1B-165 is in 105.
+// The room box, when it is left: a building typed before the room (one on the
+// facility's list, the Building box's own, or "Building 105" / "Bldg 105") goes to the
+// Building box, and a leading "Room" / "Rm" goes. Nothing is changed when no room
+// would be left. → { building, room, took: the text taken out, moved: the building changed }
+const ROOM_SEP_RE = /^[\s,;:|\-\u2010-\u2015]+/;
+function deviceRoomTidy(building, room) {
+  let b = deviceRoomClean(building, DEVICE_ROOM_BUILDING_MAX), r = deviceRoomClean(room, DEVICE_ROOM_ROOM_MAX);
+  const was = r, took = [];
+  let nb = '';
+  const list = buildingListFor(formFacilityCode()).map(it => it.v);
+  // the facility's names of 3 letters or more (a lone "B" is likelier part of a room's name), and the Building box's own
+  const names = [b].concat(list.filter(v => v.length >= 3)).filter(Boolean).sort((x, y) => y.length - x.length);
+  // Only where a room code (a digit) is left behind: "Main Electrical Room" in Building
+  // Main is a room's name, not Main's "Electrical Room" (review)
+  const leavesCode = rest => /\d/.test(rest);
+  for (const n of names) {
+    // a space (or , ; : |) after it, never a hyphen: "B-116" is a room, not building B's 116
+    if (r.length > n.length && r.slice(0, n.length).toLowerCase() === n.toLowerCase() && /^[\s,;:|]/.test(r.slice(n.length))
+        && leavesCode(r.slice(n.length))) {
+      nb = n; took.push(n); r = r.slice(n.length).replace(ROOM_SEP_RE, ''); break;
+    }
+  }
+  if (!nb) {
+    // "Building 105" / "Bldg 4A": a building number, never a word ("Building Automation Room")
+    const m = /^\s*(?:building|bldg)\b\.?\s*([A-Za-z0-9\-]*\d[A-Za-z0-9\-]*)(?=[\s,;:|])/i.exec(r);
+    if (m && leavesCode(r.slice(m[0].length))) {
+      const k = buildingKeyOf(m[0]);
+      nb = list.find(v => buildingKeyOf(v) === k) || m[0].trim();
+      took.push(m[0].trim()); r = r.slice(m[0].length).replace(ROOM_SEP_RE, '');
+    }
+  }
+  const w = ROOM_WORD_RE.exec(r);
+  if (w) {
+    const rest = r.slice(w[0].length).replace(/^\s*\.?\s*#?\s*:?\s*/, '').replace(ROOM_SEP_RE, '');   // "Room-5" → "5"
+    if (rest) { took.push(w[0].trim()); r = rest; }
+  }
+  if (!r || r === was) return { building: b, room: was, took: '', moved: false };
+  const moved = !!nb && buildingKeyOf(nb) !== buildingKeyOf(b);
+  return { building: nb || b, room: r, took: took.join(' '), moved };
+}
+// Save & New (review): on the iPad a Save & New can come without the room box being
+// left, so each row's room is tidied as the box would have done; one naming the unit's
+// own room goes, as there. → notes for a toast
+function settleDeviceRoomTexts() {
+  const notes = [], u = formUnitRoom();
+  sources.forEach((src, i) => {
+    const d = deviceRoomOf(src);
+    if (!d) return;
+    const t = deviceRoomTidy(d.building, d.room);
+    if (!t.took) return;
+    src.deviceRoom = { building: t.building, room: t.room };
+    if (roomKeyOf(t.building, t.room, u.building) === roomKeyOf(u.building, u.room)) delete src.deviceRoom;
+    notes.push('Source #' + (i + 1) + ': room ' + t.room + (t.moved ? ', in ' + t.building : '') + ' — “' + t.took + '” taken out of the room box');
+  });
+  return notes;
+}
+// The rooms this iPad knows at a facility, by room key: the buildings each is in, with
+// the units there — the saved units' own building and room, and their rows' Device Rooms
+// (a blank building is the unit's). The open form's unit is left out (its rows are the
+// ones being typed). Map roomPart → Map buildingKey → { building, names: [unit names] }.
+let _knownRooms = null;   // { code, open, list, n, map } for the rest of this moment (one render's rows share it)
+function knownRoomPlaces(code) {
+  const open = formEditTarget(), openId = open ? String(open.id) : '';
+  const k = _knownRooms;
+  if (k && k.code === code && k.open === openId && k.list === savedEquipment && k.n === savedEquipment.length) return k.map;
+  const out = new Map();
+  const add = (building, room, name, unit) => {
+    const key = roomKeyOf(building, room), cut = key.indexOf('|');
+    const rk = key.slice(cut + 1), bk = key.slice(0, cut);
+    if (!rk || !bk) return;
+    if (!out.has(rk)) out.set(rk, new Map());
+    const m = out.get(rk);
+    if (!m.has(bk)) m.set(bk, { building: String(building).trim(), names: [], unit: false });
+    const at = m.get(bk);
+    if (unit) at.unit = true;
+    if (name && !at.names.includes(name)) at.names.push(name);
+  };
+  const setting = getHospitalCode();
+  savedEquipment.forEach(e => {
+    if (!e || entryHospitalCode(e, setting) !== code || (open && sameEntryId(e.id, open.id))) return;
+    const name = String(e.equipName || e.equipType || '').trim();
+    if (e.equipBuilding && e.equipRoom) add(e.equipBuilding, e.equipRoom, name, true);
+    (e.sources || []).forEach(src => {
+      const d = deviceRoomOf(src);
+      if (d) add(d.building || e.equipBuilding || '', d.room, '', false);
+    });
+  });
+  _knownRooms = { code, open: openId, list: savedEquipment, n: savedEquipment.length, map: out };
+  queueMicrotask(() => { _knownRooms = null; });
+  return out;
+}
+// The other buildings a row's room is known in, when the iPad knows it in some building
+// but not in the one the row names: [{ building, names }], else []
+// Review: only a room's own code (a letter and a digit: "1B-165", "3C101" — never
+// "Roof", "Basement", "101", which repeat from building to building), only while the
+// row's building is still the unit's own (the box's prefill — case B), and a unit's own
+// building and room outranks a row's Device Room (one mistyped row is no evidence).
+function deviceRoomElsewhere(d) {
+  if (!d) return [];
+  const u = formUnitRoom(), key = roomKeyOf(d.building, d.room, u.building), cut = key.indexOf('|');
+  const rk = key.slice(cut + 1), bk = key.slice(0, cut);
+  if (rk.length < 3 || !/\d/.test(rk) || !/[a-z]/.test(rk) || bk !== buildingKeyOf(u.building)) return [];
+  const at = knownRoomPlaces(formFacilityCode()).get(rk);
+  if (!at) return [];
+  const all = [...at.entries()], units = all.filter(([, x]) => x.unit);
+  const pool = units.length ? units : all;
+  if (pool.some(([k]) => k === bk)) return [];
+  return pool.map(([, x]) => x).slice(0, 3);
+}
+function deviceRoomHintHtml(src, i) {
+  const d = deviceRoomOf(src), other = deviceRoomElsewhere(d);
+  if (!other.length) return html`<div class="src-room-hint" id="src_room_hint_${i}" hidden></div>`;
+  return html`<div class="src-room-hint" id="src_room_hint_${i}">${d.room} is in ${other.map((o, n) => html`${n ? ' and ' : ''}<strong>${o.building}</strong>${o.names.length ? ' (' + o.names.slice(0, 3).join(', ') + (o.names.length > 3 ? ', …' : '') + ')' : ''}`)} on this iPad, not ${d.building || formUnitRoom().building || 'this building'}.
+    ${other.map(o => html` <button type="button" class="btn btn-sm btn-outline" data-b="${o.building}" onclick="useDeviceRoomBuilding(${i},this.dataset.b)">Use ${o.building}</button>`)}</div>`;
+}
+function paintDeviceRoomHint(index) {
+  const slot = document.getElementById('src_room_hint_' + index), t = document.createElement('div');
+  t.innerHTML = String(deviceRoomHintHtml(sources[index], index));
+  if (slot && t.firstElementChild) slot.replaceWith(t.firstElementChild);
+}
+// "Use Building 105": the building the hint names into the Building box
+function useDeviceRoomBuilding(index, building) {
+  const src = sources[index], b = document.getElementById('src_room_b_' + index);
+  if (!src || !b || !building) return;
+  b.value = building;
+  takeDeviceRoomBoxes(index);
+  commitDeviceRoom(index, 'b');
+  const d = deviceRoomOf(sources[index]);
+  if (d) showToast('Numbered in ' + deviceRoomLabel(d));   // else commit's own toast says why it went
 }
 // The room a row's device sits in: { building, room }, or null (none, a linked row, or
 // a row that takes none)
@@ -4779,7 +4921,7 @@ function deviceRoomControl(src, i, open) {
       <input type="text" id="src_room_r_${i}" value="${room}" maxlength="${DEVICE_ROOM_ROOM_MAX}" placeholder="Room, e.g. 3C101"
         aria-label="Room the device is in" oninput="typeDeviceRoom(${i})" onchange="commitDeviceRoom(${i},'r')">
       <button type="button" class="btn btn-sm btn-outline src-room-clear" ${d ? '' : 'hidden'} onclick="clearDeviceRoom(${i})">Clear</button>
-    </div></div>`;
+    </div>${deviceRoomHintHtml(src, i)}</div>`;
 }
 function redrawDeviceRoomControl(index, open) {
   const slot = document.getElementById('src_room_' + index), t = document.createElement('div');
@@ -4827,6 +4969,12 @@ function typeDeviceRoom(index) { takeDeviceRoomBoxes(index); }
 function commitDeviceRoom(index, which) {
   const src = sources[index], b = document.getElementById('src_room_b_' + index), r = document.getElementById('src_room_r_' + index);
   if (!src || !b || !r) return;
+  // build 192: a building or "Room" typed into the room box comes out of it
+  const tidy = deviceRoomTidy(b.value, r.value);
+  if (tidy.took) {
+    b.value = tidy.building; r.value = tidy.room;
+    showToast('Room ' + tidy.room + (tidy.moved ? ', in ' + tidy.building : '') + ' — “' + tidy.took + '” taken out of the room box');
+  }
   const had = !!src.deviceRoom, set = takeDeviceRoomBoxes(index), u = formUnitRoom(), d = deviceRoomOf(src);
   if (set && d && roomKeyOf(d.building, d.room, u.building) === roomKeyOf(u.building, u.room)) {
     showToast(deviceRoomLabel(d) + ' is this unit’s own room: its rows are numbered there already', true);
@@ -4838,6 +4986,7 @@ function commitDeviceRoom(index, which) {
     return dropDeviceRoom(index);
   }
   if (d) { b.value = d.building; r.value = d.room; }
+  paintDeviceRoomHint(index);
   refreshSourceDependents(index);
 }
 function dropDeviceRoom(index) {
@@ -13921,7 +14070,7 @@ function buildSourceCard(src, i) {
             🔗 <strong>Linked to:</strong> ${src.linkedTo.equipName}
             <span style="color:var(--text-dim);"> &mdash; ${src.linkedTo.sourceLabel}</span>
             ${src.linkedTo.equipBuilding || src.linkedTo.equipRoom ? html`<div style="font-size:11px;color:var(--text-dim);margin-top:2px;">${src.linkedTo.equipBuilding || ''}${src.linkedTo.equipBuilding && src.linkedTo.equipRoom ? ' / ' : ''}${src.linkedTo.equipRoom || ''}</div>` : ''}
-            ${photos['source_' + i] && photos['source_' + i].dbKey ? html`<div style="font-size:11px;color:var(--text-dim);margin-top:4px;">&#128247; This source's photo is kept and exported with it.</div>` : ''}
+            ${linkedRowNote(src, i)}
           </div>
           <button class="btn btn-sm" style="background:var(--card);border:1px solid var(--border);color:var(--text-dim);flex-shrink:0;" onclick="unlinkSource(${i})">Unlink</button>
         </div>
@@ -13951,7 +14100,7 @@ function buildSourceCard(src, i) {
             <details class="src-more" id="srcMore_${i}">
               <summary class="btn btn-sm btn-outline">&#8943; More</summary>
               <div class="src-more-menu">
-                <button type="button" onclick="closeSrcMenus();showLinkDialog(${i})">${src.linkedTo ? '🔗 Linked — change or unlink' : '🔗 Link to another unit’s source'}</button>
+                ${linkOffered(src) ? html`<button type="button" onclick="closeSrcMenus();showLinkDialog(${i})">${src.linkedTo ? '🔗 Linked — change or unlink' : '🔗 Link to another unit’s source'}</button>` : ''}
                 <button type="button" onclick="closeSrcMenus();showCopySourceDialog(${i})" title="Copy source config from a saved entry">Copy from a saved unit&hellip;</button>
                 <button type="button" onclick="closeSrcMenus();duplicateSource(${i})">Duplicate this source</button>
                 ${steamPressureAtUsual(src) ? html`<button type="button" onclick="closeSrcMenus();openSteamPressure(${i})">Change steam pressure</button>` : ''}
@@ -16095,10 +16244,111 @@ function moveSource(index, direction) {
 // ============================================================================
 // LINKED SOURCES — match shared isolation points across equipment entries
 // ============================================================================
+// -- Build 192: links and photos (loto-web's 12/14–12/15 Palo Alto pull warnings) --
+// loto-web numbers a Kinetic, Thermal, Stored Electrical Energy or Refrigerant row with its
+// own unit and gives it no photo, so a link there shares nothing and warns on every pull
+// (Chiller 3 VFD's capacitor row, linked to Chiller 3's). Worse, a linked row is never
+// asked the label discharge question (build 121) and loto-web takes its target's answer
+// only through the target's photo: the row ended with no label wait at all. No Link on
+// them; a row already linked keeps Unlink, and its card says why.
+function linkOffered(src) {
+  return !!src && (!!src.linkedTo || !DEVICE_ROOM_NOT_ON.includes(String(src.energySource || '').trim()));
+}
+function sourceOwnPhoto(index) {
+  const ref = photos['source_' + index];
+  return ref && ref.dbKey ? ref : null;
+}
+// How a row's photo leaves it: 'drop' — the same photo is on another slot of this unit,
+// or it is another unit's (a reuse): only this row's reference goes, the photo stays
+// where it is; 'misc' — it becomes one of the unit's extra photos. Never deleted.
+// '' — it can't move: a key not this unit's own (a photo from before build 75's keys),
+// which the export couldn't ship among the extra photos and nothing else would list (review).
+function sourcePhotoMoveKind(index) {
+  const slot = 'source_' + index, ref = photos[slot];
+  if (!ref || !ref.dbKey) return '';
+  const elsewhere = Object.keys(photos).some(k => k !== slot && photos[k] && photos[k].dbKey === ref.dbKey)
+    || miscPhotos.some(m => m && m.dbKey === ref.dbKey);
+  if (elsewhere) return 'drop';
+  return photoKeyOwnedBy(ref.dbKey, ensureCurrentEntryId()) ? 'misc' : '';
+}
+// Why it can't move now, or ''
+function sourcePhotoMoveBlocked(index) {
+  const ref = photos['source_' + index];
+  if (!ref || !ref.dbKey) return '';
+  if (photoWritesBusy() || ref.saving) return '⏳ A photo is still saving — wait a moment, then try again';
+  const kind = sourcePhotoMoveKind(index);
+  if (!kind) return 'This row’s photo is an older one this unit can’t move to its extra photos — it stays on the row';
+  if (kind === 'misc' && miscPhotos.length >= MAX_MISC_PHOTOS)
+    return 'The extra photos are full (' + MAX_MISC_PHOTOS + ') — remove one first; the photo stays on the row';
+  return '';
+}
+// What "Same device" does with it, as a button says it
+function samePhotoLabel(index) {
+  return sourcePhotoMoveKind(index) === 'drop' ? 'Same device — take this photo off the row (it stays where else it is)'
+    : 'Same device — move this photo to the extra photos';
+}
+// The row's photo to the unit's extra photos (its valve marks, drawn for this row, stay
+// behind). True when it left the row.
+function moveSourcePhotoToMisc(index) {
+  const slot = 'source_' + index, ref = photos[slot];
+  if (!ref || !ref.dbKey) return false;
+  const why = sourcePhotoMoveBlocked(index);
+  if (why) { showToast(why, true); return false; }
+  if (sourcePhotoMoveKind(index) === 'misc') {
+    // dupOf / shared stay (review): a photo Duplicate or Reuse Photo copied from another
+    // unit is a recorded share, and without it the export's duplicate gate stops the export
+    const rec = Object.assign({}, ref);
+    ['marks', 'marksFor', 'pointer', 'sourceConfirmed', 'saving'].forEach(k => delete rec[k]);
+    miscPhotos.push(rec);
+  }
+  delete photos[slot];
+  renderMiscPhotos();
+  renderSources();
+  autoSaveCurrent();
+  updateIntegrityBadge();
+  return true;
+}
+// "Same device": the button on a linked row that still holds a photo
+function linkedRowPhotoToMisc(index) {
+  if (!sources[index] || !sources[index].linkedTo) return false;
+  const kind = sourcePhotoMoveKind(index), to = sources[index].linkedTo.equipName || 'that unit';
+  if (!moveSourcePhotoToMisc(index)) return false;
+  showToast('Source #' + (index + 1) + (kind === 'drop' ? '’s photo is off the row (it stays where else it is)' : '’s photo is now one of the extra photos') + ' — the link gives it ' + to + '’s');
+  return true;
+}
+// A linked row photographed (a retake of a photo it holds): the same device, or another?
+async function askLinkedRowPhoto(slot, rec) {
+  const session = formSession, src = sources[parseInt(slot.split('_')[1], 10)];
+  const to = (src && src.linkedTo) || {};
+  const v = await askChoice({ id: 'linked-row-photo', defaultValue: 'later',
+    title: html`This row is linked to ${to.equipName || 'another unit'}`,
+    html: html`A linked row is the same device as ${to.equipName || 'that unit'}’s ${to.sourceLabel || 'source'}, and loto-web uses that row’s photo for it. Is this photo of the same device?`,
+    choices: [{ value: 'misc', label: samePhotoLabel(parseInt(slot.split('_')[1], 10)), primary: true },
+              { value: 'unlink', label: 'Different device — unlink it (the photo stays here)' },
+              { value: 'later', label: 'Decide later' }] });
+  const i = sources.indexOf(src), now = 'source_' + i;
+  if (session !== formSession || i < 0 || photos[now] !== rec) return;
+  if (v === 'misc') linkedRowPhotoToMisc(i);
+  else if (v === 'unlink') { unlinkSource(i); promptValveMarkAfterPhoto(now); }
+}
+// What a linked row's card says under "Linked to": a photo of its own, or a row kind
+// loto-web numbers with its own unit
+function linkedRowNote(src, i) {
+  const parts = [];
+  if (DEVICE_ROOM_NOT_ON.includes(String(src.energySource || '').trim())) {
+    parts.push(html`<div class="linked-note">A ${src.energySource} row is numbered with its own unit: this link shares nothing${src.energySource === 'Stored Electrical Energy' ? ', and the label question isn’t asked while it is linked' : ''}. Unlink it.</div>`);
+  } else if (sourceOwnPhoto(i)) {
+    parts.push(html`<div class="linked-note">&#128247; It has a photo of its own, so loto-web won’t use the link. The same device?
+      <button type="button" class="btn btn-sm btn-outline" onclick="linkedRowPhotoToMisc(${i})">${samePhotoLabel(i)}</button> Another device? Unlink it.</div>`);
+  }
+  return parts;
+}
+
 let pendingLinkSourceIndex = null;
 let pendingLinkScope = 'room'; // 'room' | 'building' | 'all'
 
 function showLinkDialog(sourceIndex) {
+  if (!linkOffered(sources[sourceIndex])) { showToast('A ' + sources[sourceIndex].energySource + ' row is numbered with its own unit — it isn’t linked', true); return; }
   pendingLinkSourceIndex = sourceIndex;
   pendingLinkScope = 'room';
   renderLinkDialog();
@@ -16197,7 +16447,10 @@ function showLinkSourcePicker(equipIndex) {
   if (srcList.length === 0) {
     srcHtml = html`<div style="padding:20px;text-align:center;color:var(--text-dim);">No sources on this equipment.</div>`;
   } else {
+    // build 192 review: nor TO a row loto-web numbers with its own unit (a blank row
+    // linked to one takes its kind)
     srcHtml = srcList.map((s, si) => {
+      if (s && DEVICE_ROOM_NOT_ON.includes(String(s.energySource || '').trim())) return '';
       const parts = [];
       if (s.energySource) parts.push(s.energySource);
       if (s.deviceType) parts.push(s.deviceType);
@@ -16211,6 +16464,7 @@ function showLinkSourcePicker(equipIndex) {
         </div>
       `;
     });
+    if (srcHtml.every(x => x === '')) srcHtml = html`<div style="padding:20px;text-align:center;color:var(--text-dim);">None of its sources can be linked to: its rows are numbered with their own unit.</div>`;
   }
 
   const newOverlay = document.createElement('div');
@@ -16308,6 +16562,9 @@ async function applyLink(equipIndex, sourceIndex) {
   if (!src) { closeLinkDialog(); return; }
   const linkIndex = pendingLinkSourceIndex, linkRow = sources[linkIndex], session = formSession;
   if (!linkRow) { closeLinkDialog(); return; }
+  if (DEVICE_ROOM_NOT_ON.includes(String(src.energySource || '').trim())) {   // build 192 review
+    showToast('A ' + src.energySource + ' row is numbered with its own unit — it can’t be linked to', true); return;
+  }
 
   // Build the label for display
   const parts = [];
@@ -16315,6 +16572,31 @@ async function applyLink(equipIndex, sourceIndex) {
   if (src.deviceType) parts.push(src.deviceType);
   if (src.deviceId) parts.push('(' + src.deviceId + ')');
   let label = parts.join(' — ') || 'Source #' + (sourceIndex + 1);
+
+  // Build 192: a row with a photo of its own is linked only as the SAME device, its
+  // photo moved to the unit's extra photos (never deleted). loto-web gives a linked row
+  // its target's photo, and passes over a link on a row with a photo of its own (12/14
+  // Palo Alto: Cooling Tower 2's DW In valve, photographed, linked to Cooling Tower 1's).
+  let photoToMisc = false;
+  if (sourceOwnPhoto(linkIndex)) {
+    if (refuseIfPhotoWritesBusy('link it')) return;
+    const v = await askChoice({ id: 'link-own-photo', defaultValue: 'cancel',
+      title: html`Source #${linkIndex + 1} has a photo of its own`,
+      html: html`A link says it is the same device as ${entry.equipName || 'that unit'}’s ${label}, and loto-web uses that row’s photo for it. Is this row’s photo of the same device?`,
+      choices: [{ value: 'same', label: samePhotoLabel(linkIndex), primary: true },
+                { value: 'different', label: 'Different device — don’t link' },
+                { value: 'cancel', label: 'Cancel' }] });
+    if (v === 'different') { closeLinkDialog(); showToast('Not linked — source #' + (linkIndex + 1) + ' keeps its photo'); return; }
+    if (v !== 'same') return;   // the list stays open
+    if (session !== formSession || pendingLinkSourceIndex !== linkIndex || sources[linkIndex] !== linkRow) { closeLinkDialog(); return; }
+    const why = sourcePhotoMoveBlocked(linkIndex);
+    if (why) { showToast(why, true); return; }
+    const nowEntry = savedEquipment.find(e => sameEntryId(e.id, entry.id));
+    const nowSrc = nowEntry && (entrySourceById(nowEntry, src.sourceId) || (nowEntry.sources || [])[sourceIndex]);
+    if (!nowSrc) { closeLinkDialog(); showToast('That unit changed while the question was open \u2014 link it again', true); return; }
+    entry = nowEntry; src = nowSrc; sourceIndex = entry.sources.indexOf(src);
+    photoToMisc = true;
+  }
 
   // An In/Out pair (build 151): which valve does this source share? The answer
   // is the row's own energy — "CHW In" / "CHW Out", Quantity 1, which loto-web
@@ -16342,6 +16624,12 @@ async function applyLink(equipIndex, sourceIndex) {
     if (v !== 'both') { valve = v; label += ' \u2014 ' + LINK_VALVE_WORDS[v]; }
   }
 
+  // build 192 review: the photo must be able to leave the row before anything changes
+  // (a write started, or the extra photos filled, while a question was open)
+  if (photoToMisc) {
+    const why = sourcePhotoMoveBlocked(linkIndex);
+    if (why) { showToast(why + ' — not linked yet', true); return; }
+  }
   // The link names its target by entry + source ID (build 89), not just the
   // name/index — names repeat and indexes shift. An older target source
   // without an id gets one now (and is saved).
@@ -16410,9 +16698,12 @@ async function applyLink(equipIndex, sourceIndex) {
     sourceId: src.sourceId || '',
   };
   if (valve) sources[pendingLinkSourceIndex].linkedTo.valve = valve;   // 'in' | 'out' (build 151); none = the whole source
-  // The source's own photo is KEPT (build 89). It used to be deleted as
-  // "redundant", but loto-web doesn't read linkedTo — the source then arrived
-  // with no photo and no photo reference at all.
+  // The source's own photo is never deleted (build 89: deleting it as "redundant" lost it,
+  // when loto-web didn't read the link). Since build 192 a linked row's own photo, the
+  // tech saying it is the same device, goes to the unit's extra photos.
+  const photoKind = photoToMisc ? sourcePhotoMoveKind(pendingLinkSourceIndex) : '';
+  const photoMoved = photoToMisc && moveSourcePhotoToMisc(pendingLinkSourceIndex);
+  if (photoMoved) drainNotes.push(photoKind === 'drop' ? 'Its photo is off the row (it stays where else it is)' : 'Its photo is now one of the extra photos');
 
   closeLinkDialog();
   renderSources();
@@ -16426,7 +16717,7 @@ async function applyLink(equipIndex, sourceIndex) {
     return j < 0 ? '' : c.e.tag + ' is also on source #' + (j + 1) + ' of this unit';
   }).filter(Boolean);
   const tagWarn = (tookTag.clash ? ['its existing LOTO tag differs from ' + (entry.equipName || 'that unit') + '\u2019s'] : []).concat(twin);
-  showToast(`Linked to ${entry.equipName}` + (valve ? ' \u2014 ' + LINK_VALVE_WORDS[valve] + ' (' + mine.energySource + ')' : '') + (tagText ? ' \u2014 existing LOTO tag: ' + tagText : '') + (tagWarn.length ? ' \u2014 ' + tagWarn.join('; ') + ': check the tags' : '') + (marksCleared ? ' \u2014 ' + MARKS_CLEARED_NOTE : '') + noteClause(drainNotes),
+  showToast(`Linked to ${entry.equipName}` + (valve ? ' \u2014 ' + LINK_VALVE_WORDS[valve] + ' (' + mine.energySource + ')' : '') + (tagText ? ' \u2014 existing LOTO tag: ' + tagText : '') + (tagWarn.length ? ' \u2014 ' + tagWarn.join('; ') + ': check the tags' : '') + (marksCleared && !photoMoved ? ' \u2014 ' + MARKS_CLEARED_NOTE : '') + noteClause(drainNotes),
     marksCleared || drainNotes.length > 0 || tagWarn.length > 0);
 }
 
@@ -19499,7 +19790,11 @@ function handlePhoto(input, slotId) {
           // hashed, so the mark lands on the finished reference.
           if (sm) {
             const now = liveSlot();
-            if (now && photos[now] === rec && !rec.hashWarning) promptValveMarkAfterPhoto(now);
+            if (now && photos[now] === rec && !rec.hashWarning) {
+              // build 192: a linked row photographed — the same device, or another one?
+              if (sources[parseInt(now.split('_')[1], 10)] && sources[parseInt(now.split('_')[1], 10)].linkedTo) askLinkedRowPhoto(now, rec);
+              else promptValveMarkAfterPhoto(now);
+            }
           }
         }
       } catch (err) {
@@ -20168,6 +20463,10 @@ function performSaveAndNew() {
   // the first keeps it, a later one gets a fresh id and remembers the old one
   // in priorSourceIds, so the photo it was already shot under still binds.
   settlePendingCustomSources(sources, photos);   // a custom source still being typed (build 123 review)
+  // build 192 review: a room box Save & New came from without it being left is tidied
+  // as leaving it would have (every way to save comes through here)
+  const roomNotes = settleDeviceRoomTexts();
+  if (roomNotes.length) showToast(roomNotes.join('\n'));
   const seenSourceIds = new Set();
   sources.forEach(src => {
     if (!src) return;
