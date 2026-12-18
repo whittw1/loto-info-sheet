@@ -225,6 +225,11 @@
 //   T554      build 191: Save & New offers what the drawings' cross-ref wires to the unit just saved, already picked
 //   T555      build 191: the export ZIP's office list (office/Drawing_Checks_<date>.xlsx) of Different / Can't see / Not checked lines, open warnings, Look up later
 //   T556      build 191 review: a start from the drawings — Settings' facility, a photo saving, a unit only opened, renamed, Not this one; the cross-ref by building
+//   T557      build 192: the Device Room box takes a typed building / "Room" out; roomKeyOf drops Room/Rm (loto-web's loose_room)
+//   T558      build 192: a Device Room the iPad knows only in another building — the hint and Use Building N
+//   T559      build 192: a linked row photographed — same device (extra photos) / different (unlink) / later; full, saving, shared
+//   T560      build 192: no Link on Kinetic / Thermal / Stored Electrical Energy / Refrigerant rows; a linked one keeps Unlink
+//   T561      build 192 review: a Duplicate's photo moved still a recorded share (export not blocked); an older key stays; no K/T/ES/RG target
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -1643,25 +1648,28 @@
 
   // T39 — linking a source keeps (and exports) its photo; the link carries ids
   async function t39_linkingASourceKeepsItsPhoto() {
-    const N = 'T39 linking a source keeps + exports its photo';
+    const N = 'T39 linking a source that has a photo of its own asks (build 192; it kept the photo silently since build 89): Different device — not linked, the photo stays on the row; Same device — linked, the photo becomes one of the unit\'s extra photos (the same stored photo, never deleted) and is exported there; the row\'s link carries entry + source ids';
     await resetAppState();
     fillForm('Other-39'); const O = saveEntry();
     fillForm('Linked-39');
     await captureInto('source_0', await makePhotoFile('t39'));
     const key = photos.source_0.dbKey;
-    showLinkDialog(0);
-    applyLink(savedEquipment.indexOf(O), 0);
+    const seen = [];
+    await withDialogs({ choice: o => { seen.push(o.id); return 'different'; } }, async () => { showLinkDialog(0); await applyLink(savedEquipment.indexOf(O), 0); });
+    const different = !sources[0].linkedTo && !!(photos.source_0 && photos.source_0.dbKey === key) && !document.getElementById('linkDialogOverlay');
+    await withDialogs({ choice: o => { seen.push(o.id); return 'same'; } }, async () => { showLinkDialog(0); await applyLink(savedEquipment.indexOf(O), 0); });
     closeLinkDialog();
-    const kept = !!(photos.source_0 && photos.source_0.dbKey === key);
+    const moved = !!sources[0].linkedTo && !photos.source_0 && miscPhotos.length === 1 && miscPhotos[0].dbKey === key;
     const L = saveEntry();
     const { zip } = await runExport({ confirmResponse: true });
     let exported = false, ids = false;
     if (zip) {
       const u = await unzipExport(zip.blob); const jl = jsonEntryFor(u.entriesJson, L);
-      exported = !!(jl && jl.sources[0].photoFile);
+      const misc = (jl && (jl.photoFiles || {}).misc) || [];
+      exported = !!(jl && !jl.sources[0].photoFile && misc.length === 1 && u.files[misc[0]]);
       ids = !!(jl && jl.sources[0].linkedTo && jl.sources[0].linkedTo.entryId === O.id && jl.sources[0].linkedTo.sourceId === O.sources[0].sourceId);
     }
-    record(N, kept && exported && ids, 'photo kept=' + kept + ' exported=' + exported + ' link carries entry+source ids=' + ids);
+    record(N, seen.join(',') === 'link-own-photo,link-own-photo' && different && moved && exported && ids, 'asked=' + seen.join(',') + ' different=' + different + ' same→extra photos=' + moved + ' exported=' + exported + ' link carries entry+source ids=' + ids);
   }
 
   // T40 — Save & New must not carry the sketch into the next form's autosave
@@ -11577,18 +11585,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 191 (was build 122\'s): APP_BUILD and the header label say 191, the service worker\'s cache is loto-collector-v7.185, Xcode\'s CURRENT_PROJECT_VERSION is 191 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 192 (was build 122\'s): APP_BUILD and the header label say 192, the service worker\'s cache is loto-collector-v7.186, Xcode\'s CURRENT_PROJECT_VERSION is 192 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 191 && !!label && +label[1] === 191, 'the build');
+    want(APP_BUILD === 192 && !!label && +label[1] === 192, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.185', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.186', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 191;,CURRENT_PROJECT_VERSION = 191;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 192;,CURRENT_PROJECT_VERSION = 192;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -14036,7 +14044,7 @@
 
   // T359 — a link that fills a blank source applies the new source's defaults too
   async function t359_aLinkThatFillsTheSourceTakesItsDefaults() {
-    const N = 'T359 build 123 fourth review (a test gap): a row with no source yet but a CHW code and a Ball Valve, linked to another unit\'s Kinetic row, takes "Kinetic" and with it Kinetic\'s own Device and code (Rotating / Rotating) — never a water check on the K row';
+    const N = 'T359 build 123 fourth review (a test gap): a row with no source yet but a CHW code and a Ball Valve, linked to another unit\'s Hydraulic row (a Kinetic one until build 192, which no longer links to Kinetic rows), takes "Hydraulic" and with it Hydraulic\'s own Device and code (Hydraulic / GaugeOnly) — never a water check on the K row';
     await resetAppState();
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
@@ -14046,11 +14054,11 @@
       formOfType('AHU-359', 'Air Handler', 'AHU - Steam');
       sources = [Object.assign(mkSrc(''), { deviceType: 'Ball Valve', verification: 'Temp Only - CHW', collapsed: false })];
       sources.forEach(ensureSourceId); renderSources();
-      savedEquipment = [Object.assign(mkEntry('EF-359', { sources: [Object.assign(mkSrc('Kinetic'), { deviceType: 'Rotating', verification: 'Rotating', sourceId: genUuid() })] }), { equipType: 'Exhaust Fan' })];
+      savedEquipment = [Object.assign(mkEntry('EF-359', { sources: [Object.assign(mkSrc('Hydraulic'), { deviceType: 'Hydraulic', verification: 'GaugeOnly', sourceId: genUuid() })] }), { equipType: 'Exhaust Fan' })];
       pendingLinkSourceIndex = 0;
       applyLink(0, 0);
       got.row = [sources[0].energySource, sources[0].deviceType, sources[0].verification].join(' / ');
-      want(got.row === 'Kinetic / Rotating / Rotating', got.row);
+      want(got.row === 'Hydraulic / Hydraulic / GaugeOnly', got.row);
     } finally { setHospitalCode(prevCode); }
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
@@ -14250,7 +14258,7 @@
 
   // T368 — a link's message reads like the others
   async function t368_aLinksMessageReadsLikeTheOthers() {
-    const N = 'T368 build 125: a link that fills a blank source and swaps its valve says so in the same form as the other messages — "Linked to EF-368 — cleared the … — device set to Rotating …", each note its own lower-case clause';
+    const N = 'T368 build 125: a link that fills a blank source and swaps its valve says so in the same form as the other messages — "Linked to EF-368 — cleared the … — device set to Hydraulic …", each note its own lower-case clause (a Hydraulic target since build 192, which no longer links to Kinetic rows)';
     await resetAppState();
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
@@ -14260,13 +14268,13 @@
       formOfType('AHU-368', 'Air Handler', 'AHU - Steam');
       sources = [Object.assign(mkSrc(''), { deviceType: 'Ball Valve', verification: 'Temp Only - CHW', collapsed: false, drainLocation: { where: 'None found', text: '' } })];
       sources.forEach(ensureSourceId); renderSources();
-      savedEquipment = [Object.assign(mkEntry('EF-368', { sources: [Object.assign(mkSrc('Kinetic'), { deviceType: 'Rotating', verification: 'Rotating', sourceId: genUuid() })] }), { equipType: 'Exhaust Fan' })];
+      savedEquipment = [Object.assign(mkEntry('EF-368', { sources: [Object.assign(mkSrc('Hydraulic'), { deviceType: 'Hydraulic', verification: 'GaugeOnly', sourceId: genUuid() })] }), { equipType: 'Exhaust Fan' })];
       pendingLinkSourceIndex = 0;
       _toastItems = [];
       applyLink(0, 0);
       const t = document.getElementById('toast');
       got.msg = t ? t.textContent : '';
-      want(/^Linked to EF-368 — cleared the drain or vent answer: “Kinetic” takes no drain or vent question — device set to Rotating$/.test(got.msg), got.msg);
+      want(/^Linked to EF-368 — cleared the drain or vent answer: “Hydraulic” takes no drain or vent question — device set to Hydraulic$/.test(got.msg), got.msg);
     } finally { setHospitalCode(prevCode); }
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
@@ -22120,6 +22128,294 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+  // ---- Build 192: the room box, a room known in another building, links and photos ----
+  // A row with a Device Room typed as the tech typed it: opened, boxes filled, left
+  function typeRoom192(i, building, room) {
+    openDeviceRoom(i);
+    const b = document.getElementById('src_room_b_' + i), r = document.getElementById('src_room_r_' + i);
+    if (!b || !r) return false;
+    b.value = building; r.value = room;
+    typeDeviceRoom(i);
+    commitDeviceRoom(i, 'r');
+    return true;
+  }
+  const src192 = es => Object.assign(mkSrc(es), { collapsed: false });   // an open card, as the tech has it
+  function room192(i) { const d = deviceRoomOf(sources[i]); return d ? d.building + ' | ' + d.room : '-'; }
+  function saved192(name, building, room, code) {
+    fillFormNoSources(name);
+    setBuilding(building);
+    document.getElementById('equipRoom').value = room;
+    sources = [src192('Electrical 480V')]; renderSources();
+    const e = saveEntry();
+    if (code) { e.hospitalCode = code; saveAll(); }
+    return e;
+  }
+
+  // T557 — the room box tidied
+  async function t557_theRoomBoxIsTidied() {
+    const N = 'T557 build 192: the Device Room box, when left, takes a building typed before the room ("Building 105 Room 1B-165", "Bldg 105 - 1B-165") into the Building box — the facility\'s list spelling — and a leading "Room" / "Rm" out, with a toast; "B-116", "RM101", "Rooms 4", a building alone, "Main Electrical Room", "Building Automation Room" and "Building 105 Room" are left as typed, "Room-5" is 5 (review); roomKeyOf matches "Room 1B-165" with "1B-165" as loto-web\'s loose_room does; a Save & New straight from the box (never left, the iPad) saves it tidied; the sheet\'s column 25 carries the tidied room';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const codeWas = getHospitalCode();
+    try {
+    setHospitalCode('Test192');
+    setBuildingListFor('Test192', { items: [{ v: 'Building 105' }, { v: 'Building 106' }, { v: 'B' }] });
+    fillFormNoSources('EF-557');
+    setBuilding('Building 106'); document.getElementById('equipRoom').value = 'Roof';
+    sources = ['Electrical 480V', 'Electrical 480V', 'Electrical 480V', 'Electrical 480V', 'Electrical 480V', 'Electrical 480V'].map(e => src192(e));
+    renderSources();
+    const toasts = await withToasts(async () => {
+      typeRoom192(0, 'Building 106', 'Building 105 Room 1B-165');
+      typeRoom192(1, 'Building 106', 'Bldg 105 - 1B-165');
+      typeRoom192(2, 'Building 106', 'Room 1B-165');
+      typeRoom192(3, 'Building 106', 'B-116');
+      typeRoom192(4, 'Building 106', 'RM101');
+      typeRoom192(5, 'Building 106', 'Rooms 4');
+    });
+    got.rooms = [0, 1, 2, 3, 4, 5].map(room192).join(' / ');
+    want(got.rooms === 'Building 105 | 1B-165 / Building 105 | 1B-165 / Building 106 | 1B-165 / Building 106 | B-116 / Building 106 | RM101 / Building 106 | Rooms 4', 'the rooms: ' + got.rooms);
+    got.toast = toasts.filter(m => /taken out of the room box/.test(m)).length + ' | ' + (toasts.find(m => /Building 105 Room/.test(m)) || '');
+    want(/^3 \| Room 1B-165, in Building 105 — “Building 105 Room” taken out of the room box$/.test(got.toast), 'the toasts: ' + got.toast);
+    got.boxes = [document.getElementById('src_room_b_0').value, document.getElementById('src_room_r_0').value].join(' | ');
+    want(got.boxes === 'Building 105 | 1B-165', 'the boxes show it: ' + got.boxes);
+    // a building alone is left for the tech
+    got.alone = JSON.stringify(deviceRoomTidy('Building 106', 'Building 105'));
+    want(got.alone === '{"building":"Building 106","room":"Building 105","took":"","moved":false}', 'a building alone: ' + got.alone);
+    got.keys = [roomKeyOf('Building 105', 'Room 1B-165') === roomKeyOf('Bldg 105', '1B-165'), roomKeyOf('', 'Rm. 101', 'Main'), roomKeyOf('X', 'RM1'), roomKeyOf('X', 'Room')].join(' | ');
+    want(got.keys === 'true | main|101 | x|rm1 | x|room', 'roomKeyOf: ' + got.keys);
+    // left as typed (review: real room names)
+    const kept = (b, r) => { const t = deviceRoomTidy(b, r); return t.took ? t.building + ' | ' + t.room : 'kept'; };
+    got.kept = [kept('Main', 'Main Electrical Room'), kept('Building 106', 'Building Automation Room'), kept('Building 106', 'Bldg Maint Shop'),
+      kept('Building 106', 'Building 105 Room'), kept('Building 106', 'Room-5'), kept('Building 106', 'Building 105, 2C-10')].join(' / ');
+    want(got.kept === 'kept / kept / kept / kept / Building 106 | 5 / Building 105 | 2C-10', 'real room names: ' + got.kept);
+    const E = saveEntry();
+    got.cell = deviceRoomSheetText(E.sources[0], E);
+    want(got.cell === 'Building 105 | 1B-165', 'column 25: ' + got.cell);
+    // Save & New with the box never left
+    fillFormNoSources('EF-557b');
+    setBuilding('Building 106'); document.getElementById('equipRoom').value = 'Roof';
+    sources = [src192('Electrical 480V'), src192('Electrical 480V')]; renderSources();
+    openDeviceRoom(0);
+    document.getElementById('src_room_b_0').value = 'Building 106'; document.getElementById('src_room_r_0').value = 'Building 105 Room 1B-165'; typeDeviceRoom(0);
+    openDeviceRoom(1);
+    document.getElementById('src_room_b_1').value = 'Building 106'; document.getElementById('src_room_r_1').value = 'Room Roof 1'; typeDeviceRoom(1);
+    const raw = room192(0);
+    const sn = await withToasts(async () => { saveEntry(); });
+    const S = savedEquipment.find(e => e.equipName === 'EF-557b') || {};
+    got.saveNew = [raw, S.sources ? deviceRoomSheetText(S.sources[0], S) : '-', S.sources ? deviceRoomSheetText(S.sources[1], S) : '-', sn.some(m => /^Source #1: room 1B-165, in Building 105/.test(m))].join(' | ');
+    want(got.saveNew === 'Building 106 | Building 105 Room 1B-165 | Building 105 | 1B-165 | Building 106 | Roof 1 | true', 'Save & New from the box: ' + got.saveNew);
+    } finally { setHospitalCode(codeWas); setBuildingListFor('Test192', null); }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T558 — a room the iPad knows in another building
+  async function t558_aRoomKnownInAnotherBuilding() {
+    const N = 'T558 build 192: a row\'s Device Room the iPad knows only in another building of the facility (saved units\' building and room, their rows\' Device Rooms) shows "1B-165 is in Building 105 (ATS 1, Transformer 1T1) on this iPad, not Building 106" with Use Building 105, which moves the row there and the hint goes; no hint when the room is known in the row\'s building too, for another facility\'s units, for a room nobody has, for a room with no code of its own (Roof, Basement, 101 — review), or once the row names a building other than its unit\'s; a unit\'s own room outranks another unit\'s mistyped row';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const codeWas = getHospitalCode();
+    try {
+    setHospitalCode('Test192');
+    setBuildingListFor('Test192', { items: [{ v: 'Building 105' }, { v: 'Building 106' }] });
+    saved192('ATS 1', 'Building 105', '1B-165');
+    saved192('Transformer 1T1', 'Building 105', '1B-165');
+    saved192('AHU-9', 'Building 107', '2C-200', 'Other192');   // another facility's
+    const P = saved192('Pump 5', 'Building 107', '3A-1');
+    P.sources[0].deviceRoom = { building: 'Building 108', room: '4D-10' }; saveAll();   // a row's Device Room is known too
+    fillFormNoSources('Exhaust Fan 5');
+    setBuilding('Building 106'); document.getElementById('equipRoom').value = 'Roof';
+    sources = [src192('Electrical 480V'), src192('Electrical 480V'), src192('Electrical 480V'), src192('Electrical 480V')];
+    renderSources();
+    typeRoom192(0, 'Building 106', 'Room 1B-165');
+    typeRoom192(1, 'Building 106', '2C-200');
+    typeRoom192(2, 'Building 106', '9Z-9');
+    typeRoom192(3, 'Building 106', '4D-10');
+    const hint = i => { const h = document.getElementById('src_room_hint_' + i); return h && !h.hidden ? flat191(h.textContent) : '-'; };
+    got.hints = [0, 1, 2, 3].map(hint).join(' / ');
+    want(got.hints === '1B-165 is in Building 105 (ATS 1, Transformer 1T1) on this iPad, not Building 106. Use Building 105 / - / - / 4D-10 is in Building 108 on this iPad, not Building 106. Use Building 108', 'the hints: ' + got.hints);
+    document.querySelector('#src_room_hint_0 button').click();
+    got.used = room192(0) + ' | ' + hint(0);
+    want(got.used === 'Building 105 | 1B-165 | -', 'Use Building 105: ' + got.used);
+    // known in the row's building too: no hint
+    saved192('Fan 5', 'Building 105', '5E-50'); saved192('Fan 6', 'Building 106', '5E-50');
+    fillFormNoSources('Exhaust Fan 7');
+    setBuilding('Building 106'); document.getElementById('equipRoom').value = 'Roof';
+    sources = [src192('Electrical 480V')]; renderSources();
+    typeRoom192(0, 'Building 106', '5E-50');
+    got.both = hint(0);
+    want(got.both === '-', 'known in this building too: ' + got.both);
+    // review: no code of its own; a building other than the unit's; a unit outranks a mistyped row
+    saved192('AHU-40', 'Building 37', 'Basement'); saved192('AHU-41', 'Building 38', '101');
+    const W = saved192('Fan 8', 'Building 109', 'Roof');
+    W.sources[0].deviceRoom = { building: 'Building 106', room: '1B-165' }; saveAll();   // someone's earlier mistake
+    fillFormNoSources('Exhaust Fan 9');
+    setBuilding('Building 106'); document.getElementById('equipRoom').value = 'Roof';
+    sources = [src192('Electrical 480V'), src192('Electrical 480V'), src192('Electrical 480V'), src192('Electrical 480V')]; renderSources();
+    typeRoom192(0, 'Building 106', 'Basement');
+    typeRoom192(1, 'Building 106', '101');
+    typeRoom192(2, 'Building 107', '1B-165');
+    typeRoom192(3, 'Building 106', '1B-165');
+    got.review = [0, 1, 2, 3].map(hint).join(' / ');
+    want(got.review === '- / - / - / 1B-165 is in Building 105 (ATS 1, Transformer 1T1) on this iPad, not Building 106. Use Building 105', 'the review cases: ' + got.review);
+    } finally { setHospitalCode(codeWas); setBuildingListFor('Test192', null); }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T559 — linked rows and their photos
+  async function t559_aLinkedRowAndItsPhoto() {
+    const N = 'T559 build 192: a linked row photographed asks "This row is linked to …" — Same device moves the photo to the extra photos (no valve-mark question), Different device unlinks it and the photo stays; Decide later leaves the card saying it has a photo of its own with a Same device button, which moves it; a photo also on another slot only leaves the row (never copied into the extra photos); with the extra photos full the link waits and the photo stays; a photo still saving refuses';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    fillForm('Other-559'); const O = saveEntry();
+    fillForm('Linked-559');
+    sources.push(src192('Electrical 480V')); sources.push(src192('Electrical 480V')); renderSources();
+    for (const i of [0, 1, 2]) { showLinkDialog(i); await applyLink(savedEquipment.indexOf(O), 0); closeLinkDialog(); }
+    got.linked = sources.filter(s => s.linkedTo).length;
+    want(got.linked === 3, 'three linked rows: ' + got.linked);
+    const shoot = async (i, answer) => {
+      const seen = [];
+      await withDialogs({ choice: o => { seen.push(o.id); return o.id === 'linked-row-photo' ? answer : 'cancel'; } }, async () => {
+        // not captureInto: "Same device" moves the photo off the row before its wait looks
+        handlePhoto({ files: [await makePhotoFile('t559-' + i)] }, 'source_' + i);
+        await waitFor(() => seen.length > 0, 15000, 'the question after photo ' + i);
+        await waitForPhotoWritesIdle(15000);
+        await sleep(300);
+      });
+      return seen.join(',');
+    };
+    got.asked0 = await shoot(0, 'misc');
+    got.misc0 = [!!sourceOwnPhoto(0), miscPhotos.length, !!sources[0].linkedTo, !!document.getElementById('valveMarkOverlay')].join(' | ');
+    want(got.asked0 === 'linked-row-photo' && got.misc0 === 'false | 1 | true | false', 'Same device (and no valve-mark question): ' + got.asked0 + ' ' + got.misc0);
+    document.querySelectorAll('#valveMarkOverlay').forEach(o => o.remove());
+    got.asked1 = await shoot(1, 'unlink');
+    got.unlink1 = [!!sourceOwnPhoto(1), miscPhotos.length, !!sources[1].linkedTo].join(' | ');
+    want(/^linked-row-photo/.test(got.asked1) && got.unlink1 === 'true | 1 | false', 'Different device: ' + got.asked1 + ' ' + got.unlink1);
+    document.querySelectorAll('#valveMarkOverlay').forEach(o => o.remove());   // asked after an unlink, as for any row
+    got.asked2 = await shoot(2, 'later');
+    const note = () => flat191((document.querySelector('#sourcesList .linked-note') || document.querySelector('.linked-note') || {}).textContent);
+    got.note = note();
+    want(/has a photo of its own, so loto-web won’t use the link/.test(got.note) && sourceOwnPhoto(2) && sources[2].linkedTo, 'Decide later: ' + got.note);
+    // the extra photos full: the button refuses, the photo stays
+    const realMisc = miscPhotos;
+    miscPhotos = realMisc.concat(Array.from({ length: MAX_MISC_PHOTOS - realMisc.length }, (x, k) => ({ dbKey: 'fake-' + k })));
+    const full = await withToasts(async () => linkedRowPhotoToMisc(2));
+    got.full = [!!sourceOwnPhoto(2), full.some(m => /extra photos are full/.test(m))].join(' | ');
+    want(got.full === 'true | true', 'full: ' + got.full);
+    miscPhotos = realMisc;
+    // a photo still saving
+    _photoWrites.set('t559', { kind: 'test', at: Date.now() });
+    try { got.busy = [moveSourcePhotoToMisc(2), !!sourceOwnPhoto(2)].join(' | '); } finally { _photoWrites.delete('t559'); }
+    want(got.busy === 'false | true', 'a photo saving: ' + got.busy);
+    got.button = [linkedRowPhotoToMisc(2), !!sourceOwnPhoto(2), miscPhotos.length].join(' | ');
+    want(got.button === 'true | false | 2', 'the Same device button: ' + got.button);
+    // a photo also on another slot: only the row's reference goes
+    photos.source_3 = Object.assign({}, photos.source_1); sources.push(src192('Electrical 480V'));
+    sources[3].linkedTo = Object.assign({}, sources[0].linkedTo); renderSources();
+    got.kind = sourcePhotoMoveKind(3);
+    moveSourcePhotoToMisc(3);
+    got.shared = [got.kind, !!sourceOwnPhoto(3), !!sourceOwnPhoto(1), miscPhotos.length].join(' | ');
+    want(got.shared === 'drop | false | true | 2', 'a shared photo: ' + got.shared);
+    // exported: the moved photos as extra photos, the linked rows with none of their own
+    const L = await withDialogs({ confirm: true, choice: {} }, async () => saveEntry());
+    const { zip, confirms } = await runExport({ confirmResponse: true });
+    if (!zip) fails.push('no zip: ' + confirms.join(' | '));
+    else {
+      const u = await unzipExport(zip.blob), je = jsonEntryFor(u.entriesJson, L.result) || {};
+      const misc = ((je.photoFiles || {}).misc || []);
+      got.export = [misc.length, misc.filter(n => !!u.files[n]).length, (je.sources || []).map(s => s.photoFile ? 'P' : '-').join('')].join(' | ');
+      want(got.export === '2 | 2 | -P--', 'the export: ' + got.export);
+    }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T560 — no Link on Kinetic / Thermal / Stored Electrical Energy / Refrigerant rows
+  async function t560_noLinkOnRowsNumberedWithTheirUnit() {
+    const N = 'T560 build 192: Kinetic, Thermal, Stored Electrical Energy and Refrigerant rows have no "Link to another unit\'s source" (loto-web numbers them with their own unit and gives them no photo, so a link shares nothing — and a linked capacitor row is never asked its label question), and showLinkDialog refuses them; a row already linked keeps "Linked — change or unlink" and Unlink, its card saying why; an Electrical row keeps Link';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    fillForm('Other-560'); const O = saveEntry();
+    fillFormNoSources('Chiller 3 VFD');
+    sources = ['Electrical 480V', 'Kinetic', 'Thermal', 'Stored Electrical Energy', 'Refrigerant'].map(e => src192(e));
+    renderSources();
+    const linkItem = i => { const m = document.getElementById('srcMore_' + i); return m ? ([...m.querySelectorAll('button')].map(b => b.textContent.trim()).find(t => /Link/.test(t)) || '-') : 'no menu'; };
+    got.menus = [0, 1, 2, 3, 4].map(linkItem).join(' / ');
+    want(got.menus === '🔗 Link to another unit’s source / - / - / - / -', 'the menus: ' + got.menus);
+    const t = await withToasts(async () => showLinkDialog(3));
+    got.refused = [!!document.getElementById('linkDialogOverlay'), t.join('|')].join(' | ');
+    want(got.refused === 'false | A Stored Electrical Energy row is numbered with its own unit — it isn’t linked', 'refused: ' + got.refused);
+    closeLinkDialog();
+    // one linked before build 192
+    sources[3].linkedTo = { equipName: 'Chiller 3', equipType: 'Chiller', sourceIndex: 0, sourceLabel: 'Stored Electrical Energy — Capacitor', entryId: O.id, sourceId: O.sources[0].sourceId };
+    renderSources();
+    got.kept = linkItem(3);
+    got.note = flat191((document.querySelector('.linked-note') || {}).textContent);
+    want(got.kept === '🔗 Linked — change or unlink' && /A Stored Electrical Energy row is numbered with its own unit: this link shares nothing, and the label question isn’t asked while it is linked\. Unlink it\./.test(got.note), 'already linked: ' + got.kept + ' / ' + got.note);
+    unlinkSource(3);
+    got.unlinked = [!!sources[3].linkedTo, linkItem(3)].join(' | ');
+    want(got.unlinked === 'false | -', 'unlinked: ' + got.unlinked);
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T561 — build 192 review: a duplicated unit's photo, a photo that can't move, no K/T/ES/RG target
+  async function t561_aLinkedRowsPhotoReviewCases() {
+    const N = 'T561 build 192 review: a row whose photo came with Duplicate (a recorded share, dupOf), linked as the same device, moves to the extra photos still recorded as a share — the export goes out, not "EXPORT BLOCKED"; a photo under an older key this unit doesn\'t own stays on the row with a message; the link list leaves out the target\'s Kinetic / Thermal / Stored Electrical Energy / Refrigerant rows (applyLink refuses them too)';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    fillForm('CT-1');
+    await captureInto('source_0', await makePhotoFile('t561'));
+    const A = saveEntry();
+    showDuplicateDialog(savedEquipment.indexOf(A));
+    executeDuplicate(savedEquipment.indexOf(A), true);
+    document.getElementById('equipName').value = 'CT-2';
+    await sleep(1200); await waitForPhotoWritesIdle(15000);
+    got.dup = !!(photos.source_0 && photos.source_0.dupOf);
+    const seen = [];
+    await withDialogs({ choice: o => { seen.push(o.id); return o.id === 'link-own-photo' ? 'same' : 'cancel'; } }, async () => {
+      showLinkDialog(0); await applyLink(savedEquipment.indexOf(A), 0);
+    });
+    closeLinkDialog();
+    got.moved = [seen.join(','), !!sources[0].linkedTo, !!sourceOwnPhoto(0), miscPhotos.length, !!(miscPhotos[0] && miscPhotos[0].dupOf)].join(' | ');
+    want(got.dup && got.moved === 'link-own-photo | true | false | 1 | true', 'Duplicate, linked, same device: ' + got.dup + ' ' + got.moved);
+    const B = saveEntry();
+    const { zip, confirms } = await runExport({ confirmResponse: true });
+    got.blocked = confirms.some(m => /EXPORT BLOCKED/.test(m));
+    if (!zip) fails.push('no zip: ' + confirms.join(' | '));
+    else {
+      const u = await unzipExport(zip.blob), jb = jsonEntryFor(u.entriesJson, B) || {};
+      got.export = [((jb.photoFiles || {}).misc || []).length, jb.sources && jb.sources[0].photoFile ? 'P' : '-', got.blocked].join(' | ');
+      want(got.export === '1 | - | false', 'the export: ' + got.export);
+    }
+    // an older key this unit doesn't own
+    fillForm('CT-3');
+    sources[0].linkedTo = { equipName: 'CT-1', sourceIndex: 0, sourceLabel: 'Electrical', entryId: A.id, sourceId: A.sources[0].sourceId };
+    photos.source_0 = { dbKey: 'photo_legacy_561', thumbnail: '', fileType: 'image/jpeg', unsaved: false };
+    renderSources();
+    const t = await withToasts(async () => { got.legacyMoved = linkedRowPhotoToMisc(0); });
+    got.legacy = [got.legacyMoved, !!sourceOwnPhoto(0), miscPhotos.length, t.some(m => /an older one this unit can’t move/.test(m))].join(' | ');
+    want(got.legacy === 'false | true | 0 | true', 'an older key: ' + got.legacy);
+    delete photos.source_0; sources[0].linkedTo = undefined; delete sources[0].linkedTo;
+    // the link list: no K / T / ES / RG target
+    fillFormNoSources('Pump-561');
+    sources = [src192('Electrical 480V'), src192('Kinetic'), src192('Stored Electrical Energy'), src192('Thermal'), src192('Refrigerant')]; renderSources();
+    const P = saveEntry();
+    fillForm('Row-561');
+    showLinkDialog(0);
+    showLinkSourcePicker(savedEquipment.indexOf(P));
+    const rows = [...document.querySelectorAll('#linkDialogOverlay [onclick^="applyLink"]')].map(d => flat191(d.textContent));
+    got.picker = rows.length + ' | ' + (rows[0] || '');
+    want(/^1 \| Source #1 Electrical 480V/.test(got.picker), 'the list: ' + got.picker);
+    const r = await withToasts(async () => { await applyLink(savedEquipment.indexOf(P), 1); });
+    got.refused = [!!sources[0].linkedTo, r.some(m => /A Kinetic row is numbered with its own unit — it can’t be linked to/.test(m))].join(' | ');
+    want(got.refused === 'false | true', 'applyLink to a Kinetic row: ' + got.refused);
+    closeLinkDialog();
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
   const ALL_TESTS = [t1_sameNameDistinctExports, t2_reExportStability, t3_duplicateEntry,
     t4_crossLinkGate, t4b_hashGateHardAbort, t5_legacyKeyNotSilent, t6_keyFormat, t8_retakeThenDiscard,
     t9_removeMiscThenDiscard, t10_reattachOrphans, t11_duplicateSourceThenRetakeCopy,
@@ -22336,7 +22632,7 @@
     t544_wholeFacilityEveryDate, t545_feederQuestionsFollowTheFacility, t546_breakerStartsOnPanel,
     t547_xfmrPhotoListMarks, t548_sceneLifeCycle,
     t549_drawingRegisterImport, t550_transformerFromDrawings, t551_atsFromDrawings, t552_drawingCheckExport,
-    t553_drawingWhatsLeft, t554_drawingLinkedNext, t555_drawingOfficeList, t556_drawingStartGuards];
+    t553_drawingWhatsLeft, t554_drawingLinkedNext, t555_drawingOfficeList, t556_drawingStartGuards, t557_theRoomBoxIsTidied, t558_aRoomKnownInAnotherBuilding, t559_aLinkedRowAndItsPhoto, t560_noLinkOnRowsNumberedWithTheirUnit, t561_aLinkedRowsPhotoReviewCases];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
