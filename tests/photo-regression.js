@@ -230,6 +230,11 @@
 //   T559      build 192: a linked row photographed — same device (extra photos) / different (unlink) / later; full, saving, shared
 //   T560      build 192: no Link on Kinetic / Thermal / Stored Electrical Energy / Refrigerant rows; a linked one keeps Unlink
 //   T561      build 192 review: a Duplicate's photo moved still a recorded share (export not blocked); an older key stays; no K/T/ES/RG target
+//   T562      build 193 (wilkins 2026-12-18): a room list imported with its buildings (Room column beside Building) — preview, database, the menu made
+//   T563      build 193: the Room box offers the building's rooms as it is typed — pick or type, written as listed when left / at Save & New
+//   T564      build 193: one tab per building, .csv, Space ID; refused without a Building column or rooms; building lists with Rooms / Space stay so
+//   T565      build 193: beside a Building menu (not on it, "as the Building menu"); earlier room lists kept, Remove list takes both, put back
+//   T566      build 193: the Device Room box suggests the rooms of the building typed there
 // Results land in window.__PHOTO_TEST_RESULTS and the console.
 // ============================================================================
 (function () {
@@ -371,6 +376,8 @@
     localStorage.removeItem('photoSeqNext');
     localStorage.removeItem('loto_building_lists');   // build 142: no facility's building list carries over
     localStorage.removeItem('loto_building_lists_earlier');   // …nor its earlier lists (build 143)
+    // build 193: nor its room lists (kept in the database)
+    if (typeof _roomLists !== 'undefined') { _roomLists = {}; _roomListsEarlier = {}; try { await saveMetadataMany({ room_lists: {}, room_lists_earlier: {} }); } catch (e) {} }
     localStorage.removeItem('loto_pumps_dismissed');   // build 177: no chiller pump stays dismissed
     // clear the form exactly as the app does (repaints the photo slots, clears
     // building/room, autosaves the blank form so a relaunch doesn't restore a
@@ -11585,18 +11592,18 @@
 
   // T268 — the build bump
   async function t268_build122() {
-    const N = 'T268 build 192 (was build 122\'s): APP_BUILD and the header label say 192, the service worker\'s cache is loto-collector-v7.186, Xcode\'s CURRENT_PROJECT_VERSION is 192 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
+    const N = 'T268 build 193 (was build 122\'s): APP_BUILD and the header label say 193, the service worker\'s cache is loto-collector-v7.187, Xcode\'s CURRENT_PROJECT_VERSION is 193 in both entries, app-lists.json carries build 122\'s lists, and the Finger Lakes copy is the same page (inside the Simulator, less the harness lines run-sim-suite.sh adds to the bundled page)';
     const fails = [], got = {};
     const want = (ok, what) => { if (!ok) fails.push(what); };
     const label = /b(\d+)/.exec((document.querySelector('.header-title h1 span') || {}).textContent || '');
-    want(APP_BUILD === 192 && !!label && +label[1] === 192, 'the build');
+    want(APP_BUILD === 193 && !!label && +label[1] === 193, 'the build');
     const fetchText = async (p) => { try { const r = await fetch(p, { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
     const sw = await fetchText('sw.js');
     got.sw = sw === null ? 'not served' : ((/const CACHE_NAME = '([^']+)'/.exec(sw) || [])[1] || '');
-    want(sw === null || got.sw === 'loto-collector-v7.186', 'sw.js');
+    want(sw === null || got.sw === 'loto-collector-v7.187', 'sw.js');
     const pbx = await fetchText('ios/App/App.xcodeproj/project.pbxproj');
     got.pbx = (pbx === null || !/CURRENT_PROJECT_VERSION/.test(pbx)) ? 'not served' : (pbx.match(/CURRENT_PROJECT_VERSION = \d+;/g) || []).join();
-    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 192;,CURRENT_PROJECT_VERSION = 192;', 'Xcode');
+    want(got.pbx === 'not served' || got.pbx === 'CURRENT_PROJECT_VERSION = 193;,CURRENT_PROJECT_VERSION = 193;', 'Xcode');
     const lists = appListsSnapshot(APP_BUILD).answers;
     want(lists.drainsTo.join() === 'Containment,Floor drain,Hose' && lists.xfmrAltKinds.join() === 'ATS,UPS output,Generator connection,Tie breaker,Another transformer,PV or battery'
       && lists.xfmrConnections.join() === 'Delta-Wye,Delta-Delta,Wye-Wye,Wye-Delta,Single-phase' && lists.xfmrTempRises.join() === '80 C,115 C,150 C'
@@ -22416,6 +22423,266 @@
     record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
   }
 
+  // ---- Build 193: rooms per building (wilkins 2026-12-18: "Pick or type") ----
+  // A workbook of several sheets: [[name, rows, hidden?], …]
+  async function xlsxBook(name, sheets) {
+    const wb = new ExcelJS.Workbook();
+    sheets.forEach(([n, rows, hidden]) => { const ws = wb.addWorksheet(n); rows.forEach(r => ws.addRow(r)); if (hidden) ws.state = 'hidden'; });
+    return new File([await wb.xlsx.writeBuffer()], name, { type: XLSX_TYPE });
+  }
+  const roomsText193 = (code, b) => roomsFor(code, b).map(r => r.label ? r.v + '=' + r.label : r.v).join(',');
+  const plain193 = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&mdash;/g, '—').replace(/&hellip;/g, '…').replace(/&bull;/g, '•').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  // The Room box as the tech types into it: focused, value set, the input handler run
+  function typeRoomBox193(text) {
+    const box = document.getElementById('equipRoom');
+    if (document.activeElement !== box) box.focus();
+    box.value = text;
+    roomListInput();
+    const list = document.getElementById('roomMatchList');
+    return list.style.display === 'none' ? '(hidden)' : [...list.children].map(c => c.textContent.replace(/\s+/g, ' ').trim()).join(' / ');
+  }
+
+  // T562 — a room list imported with the buildings
+  async function t562_roomsImportedWithTheirBuildings() {
+    const N = 'T562 build 193: Settings → Import from Excel… with a Room column (Room # beside Bldg) is a room list: a preview names the file, the columns, the rooms and buildings, and that the Building menu is made from it (no list yet), names from Building Name; Cancel stores nothing; Use stores the rooms in the app\'s database (not the building lists\' store) — a blank Bldg is the one above, a room written another way in the same building once, "|" taken out — and the Building menu gets the buildings with their names; the Settings summary counts both; a relaunch reads the rooms back; "Bldg 102" finds the rooms of 102 and "Building 100" those of 100';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const restore = withFacility('Palo Alto');
+    try {
+      const file = await xlsxFile('PA_Rooms.xlsx', [['VA Palo Alto rooms'], [], ['Bldg', 'Building Name', 'Room #', 'Room Name', 'Floor'],
+        ['100', 'Main Hospital', '1A-101', 'Mech Room', 1], ['', '', '1A-102', 'Electrical', 1], ['100', 'Main Hospital', '1a 101', 'again', 1],
+        [''], ['101', 'Spinal Cord Injury', 'B-116', '', 0], ['Bldg 102', '', 'Room 3', 'Office', 3], ['102', '', 'C|4', '', 3]]);
+      let r = await importBuildings('Palo Alto', file, 'cancel');
+      want(!roomListFor('Palo Alto') && !buildingListFor('Palo Alto').length && r.toasts.some(t => /Rooms not changed/.test(t)), 'Cancel stores nothing: ' + r.toasts.join(' / '));
+      r = await importBuildings('Palo Alto', file, 'use');
+      const a = r.asked || {};
+      got.preview = [a.id, a.title, plain193(a.html).slice(0, 420)].join(' | ');
+      want(a.id === 'room-import' && /^&#127970; 5 rooms in 3 buildings for Palo Alto VAMC$/.test(a.title || ''), 'the preview title: ' + got.preview);
+      want(/From PA_Rooms\.xlsx, columns Bldg and Room #, names from Room Name:/.test(plain193(a.html)) && /• 100 — 2 rooms: 1A-101 \(Mech Room\), 1A-102 \(Electrical\)/.test(plain193(a.html))
+        && /The Building menu gets these 3 buildings too, names from Building Name\./.test(plain193(a.html)) && /a room not listed can still be typed/.test(a.html) && /on each iPad/.test(a.html), 'the preview: ' + got.preview);
+      want((a.choices || []).map(c => c.value).join() === 'use,buildings,cancel', 'no menu choice without a menu: ' + (a.choices || []).map(c => c.value).join());
+      got.rooms = ['100', '101', '102'].map(b => roomsText193('Palo Alto', b)).join(' ; ');
+      want(got.rooms === '1A-101=Mech Room,1A-102=Electrical ; B-116 ; Room 3=Office,C 4', 'the rooms: ' + got.rooms);
+      got.menu = JSON.stringify(buildingListFor('Palo Alto'));
+      want(got.menu === JSON.stringify([{ v: '100', label: 'Main Hospital' }, { v: '101', label: 'Spinal Cord Injury' }, { v: 'Bldg 102' }]), 'the Building menu: ' + got.menu);
+      want(/3 buildings for Palo Alto VAMC \(from PA_Rooms\.xlsx\)\. Rooms: 5 rooms in 3 buildings \(from PA_Rooms\.xlsx\)\./.test(r.summary), 'the Settings summary: ' + r.summary);
+      want(r.toasts.some(t => /^✔ 5 rooms in 3 buildings for Palo Alto VAMC, and the Building menu$/.test(t)), 'the toast: ' + r.toasts.join(' / '));
+      const stored = await getMetadataMany(['room_lists', 'room_lists_earlier']);
+      got.stored = [roomCountOf((stored.room_lists || {})['Palo Alto']), ((stored.room_lists || {})['Palo Alto'] || {}).file, JSON.stringify(stored.room_lists_earlier || {})].join(' | ');
+      want(got.stored === '5 | PA_Rooms.xlsx | {}', 'in the database: ' + got.stored);
+      want(!/1A-101/.test(localStorage.getItem('loto_building_lists') || ''), 'not in the building lists\' store');
+      _roomLists = {}; _roomListsEarlier = {}; _roomListsLoaded = false;
+      await loadRoomLists();
+      got.relaunch = [roomsText193('Palo Alto', '100'), roomsText193('Palo Alto', 'Building 100'), roomsText193('Palo Alto', '102'), roomsText193('Palo Alto', 'Annex'), roomsText193('Marion', '100')].join(' ; ');
+      want(got.relaunch === '1A-101=Mech Room,1A-102=Electrical ; 1A-101=Mech Room,1A-102=Electrical ; Room 3=Office,C 4 ;  ; ', 'read back, by building: ' + got.relaunch);
+    } finally { restore(); }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T563 — the Room box offers the building's rooms: pick or type
+  async function t563_theRoomBoxOffersTheBuildingsRooms() {
+    const N = 'T563 build 193: focused, the Room box lists the form\'s building\'s rooms ("Rooms in 100 (N)", six, "+ N more — type more of the room"); typing narrows them — the room, then rooms starting with it, holding it, then a room name holding it; a tap fills the box as listed and the list goes; the room alone typed shows nothing; a room not listed says so and stays as typed; leaving the box writes a listed room written another way ("room 1b 165") as listed, with a toast; Save & New straight from the box saves it as listed (a saved unit opened again keeps its own room as it was); another building, a building not listed, another facility or no building offer nothing; the box blurred, the list goes';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const restore = withFacility('Palo Alto');
+    try {
+      fillForm('OLD-563', { building: '100', room: 'rm 1a-101' }); const O = saveEntry();   // saved before the list came
+      const rows = [['Building', 'Room', 'Description'], ['100', '1A-101', 'Mech Room'], ['100', '1A-102', 'Electrical'], ['100', '1A-110', ''], ['100', '1B-165', 'Boiler'],
+        ['100', '2A-001', ''], ['100', '2A-002', ''], ['100', '2A-003', ''], ['100', '3C-101', 'Mech Penthouse'], ['101', 'B-116', 'Switchgear']];
+      await importBuildings('Palo Alto', await xlsxFile('rooms.xlsx', rows), 'use');
+      fillForm('AHU-563', { building: '100', room: '' });
+      got.focus = typeRoomBox193('');
+      want(got.focus === 'Rooms in 100 (8) / 1A-101 Mech Room / 1A-102 Electrical / 1A-110 / 1B-165 Boiler / 2A-001 / 2A-002 / + 2 more — type more of the room', 'focused: ' + got.focus);
+      got.narrow = typeRoomBox193('1a1');
+      want(got.narrow === 'Rooms in 100 / 1A-101 Mech Room / 1A-102 Electrical / 1A-110', 'typed 1a1: ' + got.narrow);
+      got.order = typeRoomBox193('101');
+      want(got.order === 'Rooms in 100 / 1A-101 Mech Room / 3C-101 Mech Penthouse', 'typed 101 (holding it): ' + got.order);
+      got.label = typeRoomBox193('mech');
+      want(got.label === 'Rooms in 100 / 1A-101 Mech Room / 3C-101 Mech Penthouse', 'typed mech (a name): ' + got.label);
+      got.exact = typeRoomBox193('1A-110');
+      want(got.exact === '(hidden)', 'the room alone typed: ' + got.exact);
+      got.off = typeRoomBox193('9Z-999');
+      want(got.off === 'Not on the list for 100 (8 rooms) — saved as typed', 'not listed: ' + got.off);
+      const t1 = await withToasts(async () => { roomAsListed(); });
+      want(document.getElementById('equipRoom').value === '9Z-999' && !t1.length, 'a room not listed stays as typed');
+      typeRoomBox193('1b');
+      pickRoomMatch(0);
+      got.pick = [document.getElementById('equipRoom').value, document.getElementById('roomMatchList').style.display, document.activeElement === document.getElementById('equipRoom')].join(' | ');
+      want(got.pick === '1B-165 | none | false', 'a tap fills it: ' + got.pick);
+      typeRoomBox193('room 1b 165');
+      const t2 = await withToasts(async () => { roomAsListed(); });
+      got.asListed = [document.getElementById('equipRoom').value, t2.join()].join(' | ');
+      want(got.asListed === '1B-165 | Room 1B-165 — as the list for 100 writes it', 'left: written as listed: ' + got.asListed);
+      // Save & New with the box never left (the iPad)
+      typeRoomBox193('Rm 2a 003');
+      const E = saveEntry();
+      want(E && E.equipRoom === '2A-003' && E.equipBuilding === '100', 'Save & New saves it as listed: ' + (E && E.equipRoom));
+      // a unit saved before the list, opened and saved again: its own room stays as it was
+      await withDialogs({ confirm: true }, async () => { editSaved(savedEquipment.indexOf(savedEquipment.find(e => e.id === O.id))); });
+      const atWas = savedEquipment.find(e => e.id === O.id).updatedAt;
+      await withDialogs({ confirm: true }, async () => { await saveAndNew(); });   // the button: a unit only looked at closes (builds 139/140)
+      const O2 = savedEquipment.find(e => e.id === O.id);
+      got.old = [O2.equipRoom, O2.updatedAt === atWas].join(' | ');
+      want(got.old === 'rm 1a-101 | true', 'a saved unit\'s own room is left alone: ' + got.old);
+      // …and when something else on it is changed and saved
+      await withDialogs({ confirm: true }, async () => { editSaved(savedEquipment.indexOf(savedEquipment.find(e => e.id === O.id))); });
+      document.getElementById('equipNotes').value = 'changed'; autoSaveCurrent();
+      saveEntry();   // the save itself (performSaveAndNew), where a typed room is written as listed
+      const O3 = savedEquipment.find(e => e.id === O.id);
+      got.oldChanged = [O3.equipRoom, O3.notes].join(' | ');
+      want(got.oldChanged === 'rm 1a-101 | changed', 'changed and saved, its room as it was: ' + got.oldChanged);
+      // other buildings, facilities
+      fillForm('AHU-563b', { building: '101', room: '' });
+      got.b101 = typeRoomBox193('');
+      want(got.b101 === 'Rooms in 101 (1) / B-116 Switchgear', 'building 101: ' + got.b101);
+      setBuilding('Annex 9');
+      got.annex = typeRoomBox193('1');
+      setBuilding('');
+      got.none = typeRoomBox193('1');
+      want(got.annex === '(hidden)' && got.none === '(hidden)', 'a building not listed / none: ' + got.annex + ' ' + got.none);
+      setHospitalCode('Marion'); clearForm(false);
+      fillForm('AHU-563c', { building: '100', room: '' });
+      got.marion = typeRoomBox193('1');
+      want(got.marion === '(hidden)', 'another facility: ' + got.marion);
+      const b2 = roomListedSpelling('Marion', '100', '1a-101');
+      want(b2 === '', 'no spelling from another facility\'s list');
+      setHospitalCode('Palo Alto'); clearForm(false);
+      fillForm('AHU-563d', { building: '100', room: '' });
+      typeRoomBox193('1a');
+      document.getElementById('equipRoom').blur();
+      if (!document.hasFocus()) hideRoomList();   // a page without the window's focus gets no blur event (headless): its handler, as the box's onblur runs it
+      await sleep(300);
+      want(document.getElementById('roomMatchList').style.display === 'none', 'blurred, the list goes');
+      clearForm(false);
+    } finally { restore(); }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T564 — other layouts, and what is not a room list
+  async function t564_roomListLayoutsAndRefusals() {
+    const N = 'T564 build 193: one tab per building (no Building column; two tabs or more, a hidden tab passed over) is a room list named by its tabs, "Room No." / "Space ID" headings; a .csv with Building and Room; a Room column with no Building column on a single tab is refused, saying what to add; a Room column with no rooms under a Building heading is a building list (review), as is one beside a notes tab with a Room column; "Buildings only" imports the buildings; a repeated header row keeps the carry-down; a building list with a "Rooms" count, a "Space" (area) or a "Room Name" column stays a building list';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const restore = withFacility('Palo Alto');
+    try {
+      let r = await importBuildings('Palo Alto', await xlsxBook('tabs.xlsx', [['100', [['Room', 'Description'], ['1A-101', 'Mech'], ['1A-102', '']]],
+        ['Bldg 101', [['Room No.'], ['B-116']]], ['Lookup', [['Room'], ['X-1']], true]]), 'use');
+      const a = r.asked || {};
+      got.tabs = [a.id, a.title, plain193(a.html).slice(0, 120), roomsText193('Palo Alto', '100'), roomsText193('Palo Alto', '101'), roomsText193('Palo Alto', 'Lookup')].join(' | ');
+      want(a.id === 'room-import' && /3 rooms in 2 buildings/.test(a.title) && /one tab per building \(100, Bldg 101\), column Room, names from Description/.test(plain193(a.html))
+        && roomsText193('Palo Alto', '100') === '1A-101=Mech,1A-102' && roomsText193('Palo Alto', '101') === 'B-116' && !roomsText193('Palo Alto', 'Lookup'), 'one tab per building: ' + got.tabs);
+      want(buildingListFor('Palo Alto').map(x => x.v).join() === '100,Bldg 101', 'the menu from the tabs: ' + buildingListFor('Palo Alto').map(x => x.v).join());
+      // a .csv
+      r = await importBuildings('Kansas City', new File(['Building,Space ID,Space Name\r\nA,101,Boiler Room\r\nA,102,\r\nB,7,\r\n'], 'kc rooms.csv', { type: 'text/csv' }), 'use');
+      got.csv = [(r.asked || {}).id, roomsText193('Kansas City', 'A'), roomsText193('Kansas City', 'B')].join(' | ');
+      want(got.csv === 'room-import | 101=Boiler Room,102 | 7', 'a .csv: ' + got.csv);
+      // refused
+      r = await importBuildings('Marion', await xlsxFile('rooms only.xlsx', [['Room #'], ['101'], ['102']]), 'use');
+      got.noBuilding = [r.asked ? r.asked.id : 'not asked', r.toasts.join(' / ')].join(' | ');
+      want(!r.asked && r.toasts.some(t => /^⚠ rooms only\.xlsx: it has a Room # column but no Building column — add a Building column beside the rooms, or put each building on its own tab named for it$/.test(t)) && !roomListFor('Marion'), 'no Building column: ' + got.noBuilding);
+      r = await importBuildings('Marion', await xlsxFile('empty.xlsx', [['Bldg', 'Room'], ['1', ''], ['2', '']]), 'cancel');
+      want((r.asked || {}).id === 'building-import', 'no rooms under Room, a Building heading: the building list: ' + (r.asked || {}).id);
+      // review: a building list beside a notes tab with a Room column, and one with an "Rm" count — still building lists
+      r = await importBuildings('Marion', await xlsxBook('notes.xlsx', [['Buildings', [['Building'], ['1'], ['2']]], ['Notes', [['Room'], ['see Ops']]]]), 'cancel');
+      want((r.asked || {}).id === 'building-import', 'a notes tab: ' + (r.asked || {}).id);
+      // "Buildings only" in the room preview: the building list's own import
+      let n2 = 0;
+      await withDialogs({ choice: (o) => (n2++ ? 'use' : 'buildings') }, async () => { showSettings(); document.getElementById('settingsHospital').value = 'Marion'; onHospitalSelectChange(); await importBuildingListFile({ files: [await xlsxFile('rm.xlsx', [['Bldg', 'Rm'], ['1', '4'], ['2', '6']])] }); closeSettings(); });
+      want(buildingListFor('Marion').map(x => x.v).join() === '1,2' && !roomListFor('Marion'), 'Buildings only: ' + buildingListFor('Marion').map(x => x.v).join());
+      // review: a header repeated on each printed page doesn't break the carry-down
+      const rep = roomListFromSheets([{ name: 'S', rows: [['Building', 'Room'], ['100', '1'], ['', '2'], ['Building', 'Room'], ['', '3'], ['101', '4']] }]);
+      want(rep.buildings.map(x => x.b + ':' + x.rooms.map(r => r.v).join('+')).join() === '100:1+2+3,101:4', 'a repeated header: ' + JSON.stringify(rep.buildings));
+      // still building lists
+      const asBuildings = async (head) => { const x = await importBuildings('Marion', await xlsxFile('b.xlsx', [['Building'].concat(head), ['1', 4], ['2', 6]]), 'cancel'); return (x.asked || {}).id; };
+      got.buildings = [await asBuildings(['Rooms']), await asBuildings(['Space']), await asBuildings(['Room Name']), await asBuildings(['Space (sq ft)'])].join();
+      want(got.buildings === 'building-import,building-import,building-import,building-import', 'still building lists: ' + got.buildings);
+    } finally { restore(); }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T565 — with a Building menu already; nothing overwritten
+  async function t565_roomsBesideABuildingMenuWriteOnce() {
+    const N = 'T565 build 193: with a Building menu already, a room file keeps it — "Bldg 100" rooms are 100\'s, a building not on the menu is named in the preview, and "Use them, and these N buildings as the Building menu" makes the menu from the file (a listed building keeping its spelling and name, the old menu kept under Earlier lists); a second room file keeps the first under Earlier lists (said in the preview), the same file again keeps no second copy; Remove list takes both, both kept; Earlier lists… puts a room list back; the summary and buttons follow';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const restore = withFacility('Palo Alto');
+    try {
+      await importBuildings('Palo Alto', await xlsxFile('pa.xlsx', [['Bldg', 'Building Name'], ['100', 'Main Hospital'], ['101', 'SCI']]), 'use');
+      const f1 = await xlsxFile('rooms1.xlsx', [['Building', 'Room'], ['Bldg 100', '1A-101'], ['105', 'G-1']]);
+      let r = await importBuildings('Palo Alto', f1, 'use');
+      let a = r.asked || {};
+      got.p1 = plain193(a.html).replace(/^[\s\S]*?(Not on|All|It is)/, '$1').slice(0, 130);
+      want(/^Not on the Building menu: 105 — their rooms are offered only when the building is entered as written here\./.test(got.p1)
+        && (a.choices || []).map(c => c.value + '=' + c.label).join(' ; ') === 'use=Use these 2 rooms ; menu=Use them, and these 2 buildings as the Building menu ; buildings=Buildings only — no rooms ; cancel=Cancel', 'the preview: ' + got.p1 + ' — ' + (a.choices || []).map(c => c.label).join(' ; '));
+      want(buildingListFor('Palo Alto').map(x => x.v).join() === '100,101' && roomsText193('Palo Alto', '100') === '1A-101', 'the menu kept, 100\'s rooms found: ' + buildingListFor('Palo Alto').map(x => x.v).join());
+      // a second file: the first kept
+      const f2 = await xlsxFile('rooms2.xlsx', [['Building', 'Room'], ['100', '1A-101'], ['100', '1A-102'], ['101', 'B-116']]);
+      r = await importBuildings('Palo Alto', f2, 'use');
+      a = r.asked || {};
+      want(/All 2 are on the Building menu\./.test(plain193(a.html)) && /The current room list \(2 rooms\) is kept under Earlier lists/.test(plain193(a.html)) && (a.choices || []).length === 3, 'the second preview: ' + plain193(a.html).slice(-260));
+      want(earlierRoomListsFor('Palo Alto').length === 1 && roomsText193('Palo Alto', '101') === 'B-116', 'the first kept: ' + earlierRoomListsFor('Palo Alto').length);
+      await importBuildings('Palo Alto', f2, 'use');
+      want(earlierRoomListsFor('Palo Alto').length === 1, 'the same file again keeps no second copy: ' + earlierRoomListsFor('Palo Alto').length);
+      // the file's buildings as the menu
+      r = await importBuildings('Palo Alto', await xlsxFile('rooms3.xlsx', [['Bldg', 'Room'], ['Building 100', '1A-101'], ['105', 'G-1']]), 'menu');
+      got.menu = JSON.stringify(buildingListFor('Palo Alto')) + ' | ' + earlierBuildingListsFor('Palo Alto').length + ' | ' + earlierRoomListsFor('Palo Alto').length;
+      want(got.menu === JSON.stringify([{ v: '100', label: 'Main Hospital' }, { v: '105' }]) + ' | 1 | 2', 'the menu from the file: ' + got.menu);
+      want(/2 buildings for Palo Alto VAMC \(from rooms3\.xlsx\)\. Rooms: 2 rooms in 2 buildings \(from rooms3\.xlsx\)\. 1 earlier list kept\. 2 earlier room lists kept\./.test(r.summary), 'the summary: ' + r.summary);
+      // Remove list: both, both kept
+      showSettings();
+      document.getElementById('settingsHospital').value = 'Palo Alto'; onHospitalSelectChange();
+      const rm = await withDialogs({ confirm: true }, async () => withToasts(async () => { await removeBuildingListForSettingsFacility(); }));
+      got.remove = [rm.log.join(' ').replace(/\n/g, ' ').slice(0, 120), rm.result.join(), buildingListFor('Palo Alto').length, !!roomListFor('Palo Alto'), earlierBuildingListsFor('Palo Alto').length, earlierRoomListsFor('Palo Alto').length].join(' | ');
+      want(/^\[CONFIRM\] Remove the 2 buildings and 2 rooms for Palo Alto VAMC\?/.test(rm.log[0] || '') && /Building list and rooms removed — kept under Earlier lists/.test(rm.result.join())
+        && buildingListFor('Palo Alto').length === 0 && !roomListFor('Palo Alto') && earlierBuildingListsFor('Palo Alto').length === 2 && earlierRoomListsFor('Palo Alto').length === 3, 'Remove list: ' + got.remove);
+      got.buttons = [document.getElementById('settingsBuildingsRemove').style.display, document.getElementById('settingsBuildingsEarlier').style.display].join();
+      want(got.buttons === 'none,', 'the buttons: ' + got.buttons);
+      // Earlier lists… → a room list back
+      let asked = null;
+      const back = await withDialogs({ choice: (o) => { asked = o; return 'r0'; } }, async () => withToasts(async () => { await putBackEarlierBuildingList(); }));
+      got.back = [(asked.choices || []).map(c => c.value).join(), back.result.join(), roomsText193('Palo Alto', '105'), earlierRoomListsFor('Palo Alto').length].join(' | ');
+      want(got.back === 'k0,k1,r0,r1,r2,cancel | ✔ 2 rooms in 2 buildings for Palo Alto VAMC put back | G-1 | 2', 'put back: ' + got.back);
+      closeSettings();
+    } finally { restore(); }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
+  // T566 — the Device Room box offers the same rooms
+  async function t566_theDeviceRoomBoxOffersRooms() {
+    const N = 'T566 build 193: a row\'s Device Room box (In another room…) suggests the rooms of the building in its Building box — the unit\'s own when it starts there — and follows a building typed there; nothing for a building with no rooms; the boxes still take a room not listed';
+    await resetAppState();
+    const fails = [], got = {};
+    const want = (ok, what) => { if (!ok) fails.push(what); };
+    const restore = withFacility('Palo Alto');
+    try {
+      await importBuildings('Palo Alto', await xlsxFile('rooms.xlsx', [['Building', 'Room', 'Room Name'], ['100', '1A-101', 'Mech'], ['100', '1A-102', ''], ['105', '1B-165', 'Electrical']]), 'use');
+      fillFormNoSources('EF-566');
+      setBuilding('100'); document.getElementById('equipRoom').value = 'Roof';
+      sources = [src192('Electrical 480V')]; renderSources();
+      openDeviceRoom(0);
+      const opts = () => [...(document.getElementById('src_room_rl_0') || { children: [] }).children].map(o => o.value + (o.textContent ? '=' + o.textContent : '')).join(',');
+      got.start = [document.getElementById('src_room_r_0').getAttribute('list'), opts()].join(' | ');
+      want(got.start === 'src_room_rl_0 | 1A-101=Mech,1A-102', 'the unit\'s building: ' + got.start);
+      document.getElementById('src_room_b_0').value = 'Building 105'; typeDeviceRoom(0);
+      got.b105 = opts();
+      want(got.b105 === '1B-165=Electrical', 'Building 105 typed: ' + got.b105);
+      document.getElementById('src_room_b_0').value = 'Annex'; typeDeviceRoom(0);
+      want(opts() === '', 'a building with no rooms: ' + opts());
+      // review: a list imported while the box is drawn is offered at the next focus
+      document.getElementById('src_room_b_0').value = 'Building 105'; typeDeviceRoom(0);
+      await importBuildings('Palo Alto', await xlsxFile('rooms2.xlsx', [['Building', 'Room'], ['105', '2C-10']]), 'use');
+      paintDeviceRoomRooms(0);
+      want(opts() === '2C-10', 'a new list repainted: ' + opts());
+      typeRoom192(0, 'Building 105', '9Z-1');
+      want(room192(0) === 'Building 105 | 9Z-1', 'a room not listed: ' + room192(0));
+    } finally { restore(); }
+    record(N, !fails.length, (fails.length ? 'FAILED: ' + fails.join('; ') + ' — ' : '') + JSON.stringify(got));
+  }
+
   const ALL_TESTS = [t1_sameNameDistinctExports, t2_reExportStability, t3_duplicateEntry,
     t4_crossLinkGate, t4b_hashGateHardAbort, t5_legacyKeyNotSilent, t6_keyFormat, t8_retakeThenDiscard,
     t9_removeMiscThenDiscard, t10_reattachOrphans, t11_duplicateSourceThenRetakeCopy,
@@ -22632,7 +22899,8 @@
     t544_wholeFacilityEveryDate, t545_feederQuestionsFollowTheFacility, t546_breakerStartsOnPanel,
     t547_xfmrPhotoListMarks, t548_sceneLifeCycle,
     t549_drawingRegisterImport, t550_transformerFromDrawings, t551_atsFromDrawings, t552_drawingCheckExport,
-    t553_drawingWhatsLeft, t554_drawingLinkedNext, t555_drawingOfficeList, t556_drawingStartGuards, t557_theRoomBoxIsTidied, t558_aRoomKnownInAnotherBuilding, t559_aLinkedRowAndItsPhoto, t560_noLinkOnRowsNumberedWithTheirUnit, t561_aLinkedRowsPhotoReviewCases];
+    t553_drawingWhatsLeft, t554_drawingLinkedNext, t555_drawingOfficeList, t556_drawingStartGuards, t557_theRoomBoxIsTidied, t558_aRoomKnownInAnotherBuilding, t559_aLinkedRowAndItsPhoto, t560_noLinkOnRowsNumberedWithTheirUnit, t561_aLinkedRowsPhotoReviewCases,
+    t562_roomsImportedWithTheirBuildings, t563_theRoomBoxOffersTheBuildingsRooms, t564_roomListLayoutsAndRefusals, t565_roomsBesideABuildingMenuWriteOnce, t566_theDeviceRoomBoxOffersRooms];
 
   // Inside the app, the suite may only run on the iOS SIMULATOR: its app
   // container lives under ~/Library/Developer/CoreSimulator/Devices/ on the
